@@ -179,10 +179,28 @@ async function loadFile(preserveScroll = false) {
     currentDocData = data;
 
     if (!data.hasFile) {
+      clearTimeout(editorDebounceTimer);
+      previewGeneration++;
       isEditorDirty = false;
+      isEditorOpen = false;
+      const editorPane = document.getElementById("editor-pane");
+      if (editorPane) editorPane.classList.remove("active");
+      const editBtn = document.getElementById("edit-btn");
+      if (editBtn) {
+        editBtn.classList.remove("active");
+        editBtn.setAttribute("aria-pressed", "false");
+      }
+      const editorEl = document.getElementById("editor-textarea");
+      if (editorEl) editorEl.value = "";
       metaEl.textContent = "未打开文档";
       const tbDoc = document.getElementById("titlebar-doc-name");
-      if (tbDoc) tbDoc.textContent = "就绪";
+      if (tbDoc) {
+        tbDoc.textContent = "就绪";
+        tbDoc.title = "";
+      }
+      const progressBar = document.getElementById("progress-bar");
+      if (progressBar) progressBar.style.width = "0%";
+      if (scrollContainer) scrollContainer.scrollTop = 0;
       document.title = "Go Markdown Reader";
       contentEl.innerHTML = `
         <div class="empty-state">
@@ -203,8 +221,9 @@ async function loadFile(preserveScroll = false) {
           <div class="welcome-recent" id="welcome-recent"></div>
         </div>
       `;
-      tocList.innerHTML = `<li style="padding:15px; color:var(--text-muted); font-size:12px; text-align:center;">暂无目录</li>`;
+      renderTOC([]);
       if (tocCountEl) tocCountEl.textContent = "0";
+      loadSiblingFiles();
       renderWelcomeRecent();
       return;
     }

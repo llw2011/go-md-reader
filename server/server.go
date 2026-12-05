@@ -154,6 +154,7 @@ func (s *Server) ClearCurrentFile() {
 	s.mu.Lock()
 	s.isMemoryOnly = false
 	s.currentFilePath = ""
+	s.currentDir = ""
 	s.memoryContent = nil
 	s.memoryFileName = ""
 	s.docSeq++

@@ -497,6 +497,9 @@ func TestGetFileReportsMissingFileKindAndDocExists(t *testing.T) {
 	if afterClose := srv.GetFile(); afterClose.HasFile {
 		t.Fatalf("expected HasFile=false after doc.close, got %+v", afterClose)
 	}
+	if siblings := srv.GetSiblings(); len(siblings.Files) != 0 {
+		t.Fatalf("expected empty siblings after doc.close, got %+v", siblings)
+	}
 }
 
 func TestValidateExternalURLAndRelativeOpen(t *testing.T) {

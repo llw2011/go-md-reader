@@ -107,3 +107,14 @@ func TestCodeHighlightingUsesThemeClassesAndPreservesMermaid(t *testing.T) {
 		t.Fatalf("expected preserved mermaid code fence class, got HTML:\n%s", res.HTML)
 	}
 }
+
+func TestParseHardWrapsPreservesSingleNewlines(t *testing.T) {
+	p := NewMarkdownParser()
+	res, err := p.Parse([]byte("5123123\n1111\n2222\n你好\n"))
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	if !strings.Contains(res.HTML, "<br") {
+		t.Fatalf("expected hard line breaks (<br>) on single newlines, got HTML:\n%s", res.HTML)
+	}
+}

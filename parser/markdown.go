@@ -69,6 +69,7 @@ func NewMarkdownParserWithMediaPrefix(prefix string) *MarkdownParser {
 		),
 		goldmark.WithRendererOptions(
 			html.WithUnsafe(),
+			html.WithHardWraps(),
 		),
 	)
 	return &MarkdownParser{md: md, mediaPrefix: cleanPrefix}

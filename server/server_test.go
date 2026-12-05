@@ -498,3 +498,43 @@ func TestGetFileReportsMissingFileKindAndDocExists(t *testing.T) {
 		t.Fatalf("expected HasFile=false after doc.close, got %+v", afterClose)
 	}
 }
+
+func TestValidateExternalURLAndRelativeOpen(t *testing.T) {
+	for _, valid := range []string{
+		"https://example.com/a?b=1",
+		"http://localhost:8080",
+		"mailto:test@example.com",
+	} {
+		if _, err := ValidateExternalURL(valid); err != nil {
+			t.Fatalf("expected valid external URL %q, got %v", valid, err)
+		}
+	}
+	for _, invalid := range []string{
+		"javascript:alert(1)",
+		"file:///C:/Windows/win.ini",
+		"ftp://example.com",
+		"https://",
+		"",
+	} {
+		if _, err := ValidateExternalURL(invalid); err == nil {
+			t.Fatalf("expected invalid external URL %q to be rejected", invalid)
+		}
+	}
+
+	dir := t.TempDir()
+	aPath := filepath.Join(dir, "a.md")
+	subDir := filepath.Join(dir, "sub")
+	bPath := filepath.Join(subDir, "b.md")
+	_ = os.MkdirAll(subDir, 0755)
+	_ = os.WriteFile(aPath, []byte("# A"), 0644)
+	_ = os.WriteFile(bPath, []byte("# B"), 0644)
+
+	srv := newTestServer(t, aPath)
+	raw, _ := json.Marshal(OpenRequest{Mode: "relative", Path: "sub/b.md"})
+	if _, err := srv.HandleRPC(context.Background(), "doc.open", raw); err != nil {
+		t.Fatalf("doc.open relative failed: %v", err)
+	}
+	if got := srv.GetFile(); got.Filename != "b.md" {
+		t.Fatalf("expected opened relative file b.md, got %+v", got)
+	}
+}

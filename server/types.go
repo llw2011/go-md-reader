@@ -76,7 +76,7 @@ type FormatResponse struct {
 
 // OpenRequest unifies dialog, path, text-content, and binary document opening modes.
 type OpenRequest struct {
-	Mode       string `json:"mode"` // "dialog" | "path" | "content" | "binary"
+	Mode       string `json:"mode"` // "dialog" | "path" | "relative" | "content" | "binary"
 	Path       string `json:"path,omitempty"`
 	Name       string `json:"name,omitempty"`
 	Content    string `json:"content,omitempty"`
@@ -186,4 +186,14 @@ type AddonInstallResponse struct {
 	OK     bool                 `json:"ok"`
 	Addon  addons.AddonStatus   `json:"addon"`
 	Addons []addons.AddonStatus `json:"addons"`
+}
+
+// OpenExternalRequest carries a hyperlink URL to open in the OS browser/mail client.
+type OpenExternalRequest struct {
+	URL string `json:"url"`
+}
+
+// OpenExternalResponse reports that the shell launch succeeded.
+type OpenExternalResponse struct {
+	OK bool `json:"ok"`
 }

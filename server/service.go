@@ -44,6 +44,13 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 			s.ClearCurrentFile()
 			return OpenResponse{OK: true}, nil
 		})
+	case "shell.openExternal":
+		return callTyped(rawParams, func(req OpenExternalRequest) (OpenExternalResponse, error) {
+			if err := OpenExternalURL(req.URL); err != nil {
+				return OpenExternalResponse{}, err
+			}
+			return OpenExternalResponse{OK: true}, nil
+		})
 	case "doc.exists":
 		return callTyped(rawParams, func(req PathsExistRequest) (PathsExistResponse, error) {
 			n := len(req.Paths)

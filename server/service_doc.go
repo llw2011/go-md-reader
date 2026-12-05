@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -205,6 +206,33 @@ func (s *Server) OpenDocument(req OpenRequest) (OpenResponse, error) {
 		}
 		s.setCurrentFile(req.Path, false)
 		return OpenResponse{OK: true, Opened: true, Path: req.Path}, nil
+
+	case "relative":
+		rawPath := strings.TrimSpace(req.Path)
+		if rawPath == "" {
+			return OpenResponse{}, errors.New("链接路径不能为空")
+		}
+		s.mu.RLock()
+		curDir := s.currentDir
+		s.mu.RUnlock()
+		if curDir == "" {
+			return OpenResponse{}, errors.New("当前文档没有本地目录上下文")
+		}
+		decoded, err := url.PathUnescape(rawPath)
+		if err != nil {
+			decoded = rawPath
+		}
+		rel := filepath.FromSlash(decoded)
+		resolved := rel
+		if !filepath.IsAbs(resolved) {
+			resolved = filepath.Join(curDir, rel)
+		}
+		info, err := os.Stat(resolved)
+		if err != nil || info.IsDir() {
+			return OpenResponse{}, errors.New("找不到链接指向的本地文件")
+		}
+		s.setCurrentFile(resolved, false)
+		return OpenResponse{OK: true, Opened: true, Path: resolved}, nil
 
 	case "content":
 		if req.Content == "" {

@@ -247,11 +247,11 @@
 /* Split-Pane Editor */
 .editor-pane {
   display: none;
-  width: 48%;
+  flex: 1 1 0;
+  min-width: 0;
   border-right: 1px solid var(--border-color);
   flex-direction: column;
   background: var(--bg-sidebar);
-  flex-shrink: 0;
 }
 
 .editor-pane.active {

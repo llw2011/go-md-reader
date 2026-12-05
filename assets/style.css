@@ -1,7 +1,9 @@
 /* Main Content Area */
 .content-area {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -12,12 +14,15 @@
 .markdown-body {
   max-width: var(--content-max-width);
   width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 32px 48px;
   font-size: var(--content-font-size);
   transition: max-width 0.2s ease;
 }
 
 .editor-pane.active ~ .content-area .markdown-body {
+  max-width: 100%;
   padding: 20px 28px;
 }
 

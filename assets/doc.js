@@ -334,6 +334,16 @@ function renderDocumentHTML(htmlStr, tocItems) {
   enhanceAlertCallouts();
   enhanceTables();
   enhanceImages();
+
+  contentEl.querySelectorAll("a[href]").forEach(a => {
+    const info = classifyDocumentLink(a.getAttribute("href"));
+    if (info.kind === "external") {
+      a.setAttribute("rel", "noopener noreferrer");
+      if (!a.getAttribute("title")) {
+        a.setAttribute("title", "在默认浏览器中打开: " + info.url);
+      }
+    }
+  });
 }
 
 // Sidebar Tabs: TOC vs Folder Siblings

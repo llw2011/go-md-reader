@@ -38,7 +38,8 @@ function loadRpcSandbox(overrides = {}) {
     describeLoadError: vm.runInContext(`describeLoadError`, ctx),
     calcSyncedScrollTop: vm.runInContext(`calcSyncedScrollTop`, ctx),
     computeTOCParents: vm.runInContext(`computeTOCParents`, ctx),
-    filterCommandItems: vm.runInContext(`filterCommandItems`, ctx)
+    filterCommandItems: vm.runInContext(`filterCommandItems`, ctx),
+    classifyDocumentLink: vm.runInContext(`classifyDocumentLink`, ctx)
   };
 }
 
@@ -163,4 +164,15 @@ test("filterCommandItems matches titles and keywords case-insensitively", () => 
   assert.deepEqual(env.filterCommandItems(list, "ZEN").map(x => x.hint), ["F11"]);
   assert.deepEqual(env.filterCommandItems(list, "皮肤").map(x => x.hint), ["皮肤"]);
   assert.equal(env.filterCommandItems(list, "nonexistent").length, 0);
+});
+
+test("classifyDocumentLink distinguishes anchors, external URLs, blocked schemes, and relative files", () => {
+  const env = loadRpcSandbox();
+  assert.deepEqual({ ...env.classifyDocumentLink("#section-1") }, { kind: "anchor", target: "section-1" });
+  assert.deepEqual({ ...env.classifyDocumentLink("https://example.com/a?x=1") }, { kind: "external", url: "https://example.com/a?x=1" });
+  assert.deepEqual({ ...env.classifyDocumentLink("//cdn.example.com/lib") }, { kind: "external", url: "https://cdn.example.com/lib" });
+  assert.deepEqual({ ...env.classifyDocumentLink("mailto:hi@example.com") }, { kind: "external", url: "mailto:hi@example.com" });
+  assert.equal(env.classifyDocumentLink("javascript:alert(1)").kind, "blocked");
+  assert.equal(env.classifyDocumentLink("file:///c:/windows/win.ini").kind, "blocked");
+  assert.deepEqual({ ...env.classifyDocumentLink("./sub/doc.md#s1") }, { kind: "relative", path: "./sub/doc.md", hash: "s1" });
 });

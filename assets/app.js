@@ -289,6 +289,51 @@ function initDelegatedLists() {
       }
     });
   }
+
+  const contentEl = document.getElementById("content");
+  if (contentEl) {
+    const handleDocLink = async (e) => {
+      if (e.type === "auxclick" && e.button !== 1) return;
+      const link = e.target.closest("a[href]");
+      if (!link) return;
+      e.preventDefault();
+
+      const info = classifyDocumentLink(link.getAttribute("href"));
+      if (info.kind === "anchor") {
+        let decoded = info.target;
+        try { decoded = decodeURIComponent(info.target); } catch (err) {}
+        const targetEl = document.getElementById(decoded) || document.getElementById(info.target);
+        if (targetEl) {
+          scrollToHeading(e, targetEl.id);
+        }
+      } else if (info.kind === "external") {
+        try {
+          await rpcCall("shell.openExternal", { url: info.url });
+        } catch (err) {
+          showToast("❌ 打开链接失败: " + err.message);
+        }
+      } else if (info.kind === "relative") {
+        if (!info.path) return;
+        try {
+          if (typeof stashActiveTabState === "function") stashActiveTabState();
+          await rpcCall("doc.open", { mode: "relative", path: info.path });
+          await loadFile(false);
+          if (info.hash) {
+            let decoded = info.hash;
+            try { decoded = decodeURIComponent(info.hash); } catch (err) {}
+            const hEl = document.getElementById(decoded) || document.getElementById(info.hash);
+            if (hEl) scrollToHeading(e, hEl.id);
+          }
+        } catch (err) {
+          showToast("⚠️ " + err.message);
+        }
+      } else if (info.kind === "blocked") {
+        showToast("⚠️ 已拦截不支持的链接协议");
+      }
+    };
+    contentEl.addEventListener("click", handleDocLink);
+    contentEl.addEventListener("auxclick", handleDocLink);
+  }
 }
 
 // Backend push event receiver (delivered via WebView2 Eval instead of HTTP SSE)

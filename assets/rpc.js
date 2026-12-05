@@ -174,3 +174,25 @@ function filterCommandItems(items, query) {
     return hay.includes(q);
   });
 }
+
+function classifyDocumentLink(href) {
+  const raw = String(href || "").trim();
+  if (!raw) return { kind: "noop" };
+  if (raw.startsWith("#")) {
+    return { kind: "anchor", target: raw.slice(1) };
+  }
+  if (raw.startsWith("//")) {
+    return { kind: "external", url: "https:" + raw };
+  }
+  if (/^(https?:|mailto:)/i.test(raw)) {
+    return { kind: "external", url: raw };
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) {
+    return { kind: "blocked", url: raw };
+  }
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx >= 0) {
+    return { kind: "relative", path: raw.slice(0, hashIdx), hash: raw.slice(hashIdx + 1) };
+  }
+  return { kind: "relative", path: raw, hash: "" };
+}

@@ -10,6 +10,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   initDelegatedLists();
   initSidebarResizer();
   initEditorScrollSync();
+  if (typeof initEditorEnhancements === "function") initEditorEnhancements();
+  if (typeof initContextMenu === "function") initContextMenu();
   loadFile();
   renderRecentMenu();
 
@@ -354,10 +356,14 @@ window.__onBackendEvent = function (event, payload) {
 // Keyboard shortcuts
 function initShortcuts() {
   window.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.key.toLowerCase() === "o") {
+    const activeEl = document.activeElement;
+    const inEditorTextarea = !!(activeEl && activeEl.id === "editor-textarea");
+
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       openFileDialog();
-    } else if (e.ctrlKey && e.key.toLowerCase() === "b") {
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+      if (inEditorTextarea) return;
       e.preventDefault();
       toggleSidebar();
     } else if (e.ctrlKey && e.key.toLowerCase() === "e") {
@@ -372,7 +378,7 @@ function initShortcuts() {
     } else if (e.ctrlKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
       toggleSearch();
-    } else if (e.ctrlKey && e.key.toLowerCase() === "k") {
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       showCommandPalette();
     } else if (e.ctrlKey && e.key.toLowerCase() === "w") {
@@ -394,7 +400,7 @@ function initShortcuts() {
     } else if (e.ctrlKey && (e.key === "=" || e.key === "+")) {
       e.preventDefault();
       adjustFontSize(1);
-    } else if (e.ctrlKey && e.key === "-") {
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === "-") {
       e.preventDefault();
       adjustFontSize(-1);
     } else if (e.ctrlKey && e.key === "0") {
@@ -404,7 +410,9 @@ function initShortcuts() {
       e.preventDefault();
       loadFile(true);
     } else if (e.key === "Escape") {
-      const hasOpenOverlay = !!document.querySelector(".modal-backdrop.show, .search-container.active, .dropdown-menu.show");
+      const ctxOpen = typeof isContextMenuOpen === "function" && isContextMenuOpen();
+      const hasOpenOverlay = ctxOpen || !!document.querySelector(".modal-backdrop.show, .search-container.active, .dropdown-menu.show");
+      if (typeof closeContextMenu === "function") closeContextMenu();
       closeConfirmDialog();
       closeCommandPalette();
       closeShortcutsModal();

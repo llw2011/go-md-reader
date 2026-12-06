@@ -28,7 +28,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill">v2.4.7</span>
+        <span class="titlebar-ver-pill">v2.4.8</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -241,12 +241,26 @@
     <section class="editor-pane" id="editor-pane">
       <div class="editor-header">
         <div class="editor-tools">
-          <button class="btn" onclick="insertSnippet('**', '**')" title="粗体"><b>B</b></button>
-          <button class="btn" onclick="insertSnippet('*', '*')" title="斜体"><i>I</i></button>
-          <button class="btn" onclick="insertSnippet('## ', '')" title="二级标题">H2</button>
-          <button class="btn" onclick="insertSnippet('```\n', '\n```')" title="代码块">&lt;/&gt;</button>
-          <button type="button" class="btn" onclick="insertSnippet('> [!NOTE]\n> ', '')" title="提示框">💡 标注</button>
-          <button type="button" class="btn" onclick="insertSnippet('| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |\n', '')" title="插入表格">⊞ 表格</button>
+          <button type="button" class="btn" onclick="applyEditorAction('bold')" title="粗体 (Ctrl+B)"><b>B</b></button>
+          <button type="button" class="btn" onclick="applyEditorAction('italic')" title="斜体 (Ctrl+I)"><i>I</i></button>
+          <button type="button" class="btn" onclick="applyEditorAction('strike')" title="删除线 (Ctrl+Shift+X)"><s>S</s></button>
+          <button type="button" class="btn" onclick="applyEditorAction('inlineCode')" title="行内代码 (Ctrl+`)"><code>`</code></button>
+          <span class="editor-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="btn" onclick="applyEditorAction('h1')" title="一级标题 (Ctrl+1)">H1</button>
+          <button type="button" class="btn" onclick="applyEditorAction('h2')" title="二级标题 (Ctrl+2)">H2</button>
+          <button type="button" class="btn" onclick="applyEditorAction('h3')" title="三级标题 (Ctrl+3)">H3</button>
+          <span class="editor-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="btn" onclick="applyEditorAction('ul')" title="无序列表 (Ctrl+Shift+U)">•</button>
+          <button type="button" class="btn" onclick="applyEditorAction('ol')" title="有序列表 (Ctrl+Shift+O)">1.</button>
+          <button type="button" class="btn" onclick="applyEditorAction('task')" title="待办清单 (Ctrl+Shift+T)">☑</button>
+          <button type="button" class="btn" onclick="applyEditorAction('quote')" title="引用块 (Ctrl+Shift+Q)">”</button>
+          <span class="editor-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="btn" onclick="applyEditorAction('link')" title="超链接 (Ctrl+Shift+K，选中文字粘贴链接也可自动转换)">🔗</button>
+          <button type="button" class="btn" onclick="applyEditorAction('image')" title="插入图片">🖼</button>
+          <button type="button" class="btn" onclick="applyEditorAction('codeBlock')" title="代码块 (Ctrl+Shift+C)">&lt;/&gt;</button>
+          <button type="button" class="btn" onclick="applyEditorAction('hr')" title="分割线 (Ctrl+Shift+-)">—</button>
+          <button type="button" class="btn" onclick="applyEditorAction('callout')" title="提示框">💡 标注</button>
+          <button type="button" class="btn" onclick="applyEditorAction('table')" title="插入表格">⊞ 表格</button>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-primary" onclick="saveCurrentContent()" title="保存修改 (Ctrl+S)">💾 保存 (Ctrl+S)</button>
@@ -363,7 +377,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.4.7</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.4.8</code></span>
       </div>
 
       <div class="ota-form-stack">
@@ -427,10 +441,18 @@
       </div>
       <div class="shortcuts-grid">
         <div class="shortcut-row"><span>打开文档</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></div>
-        <div class="shortcut-row"><span>展开 / 收起侧栏</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></span></div>
+        <div class="shortcut-row"><span>展开 / 收起侧栏（非编辑区）</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></span></div>
         <div class="shortcut-row"><span>编辑 / 源码分屏</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>E</kbd></span></div>
         <div class="shortcut-row"><span>保存当前修改</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
         <div class="shortcut-row"><span>一键自动排版</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：粗体 / 斜体 / 删除线</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>Shift</kbd>+<kbd>X</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：行内代码 / 代码块</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>`</kbd> / <kbd>Shift</kbd>+<kbd>C</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：1~6 级标题切换</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>1</kbd>~<kbd>6</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：无序 / 有序 / 待办</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> / <kbd>O</kbd> / <kbd>T</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：引用 / 链接 / 分割线</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> / <kbd>K</kbd> / <kbd>-</kbd></span></div>
+        <div class="shortcut-row"><span>编辑区：缩进 / 反缩进 / 续行</span><span class="shortcut-keys"><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> / <kbd>Enter</kbd></span></div>
+        <div class="shortcut-row"><span>选中文字粘贴 URL 自动成链</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></div>
+        <div class="shortcut-row"><span>自定义右键菜单 / 原生菜单</span><span class="shortcut-keys"><kbd>右键</kbd> / <kbd>Shift</kbd>+<kbd>右键</kbd></span></div>
         <div class="shortcut-row"><span>页内查找文字</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>F</kbd></span></div>
         <div class="shortcut-row"><span>上 / 下一个匹配</span><span class="shortcut-keys"><kbd>Shift</kbd>+<kbd>Enter</kbd> / <kbd>Enter</kbd></span></div>
         <div class="shortcut-row"><span>打印 / 存为 PDF</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>P</kbd></span></div>
@@ -467,6 +489,12 @@
     <div class="lightbox-hint">滚轮缩放图片 · 点击空白处或按 Esc 关闭</div>
   </div>
 
+  <!-- Custom Context Menu (cursor-anchored popover with nested focusgroup) -->
+  <span id="ctx-menu-anchor" class="ctx-menu-anchor" aria-hidden="true"></span>
+  <div id="ctx-menu" class="ctx-menu" popover="auto">
+    <div id="ctx-menu-list" class="ctx-menu-list" focusgroup="menu nomemory" aria-label="快捷菜单"></div>
+  </div>
+
   <!-- Accessible Live Status Region & Toast Container -->
   <p role="status" id="a11y-status" class="sr-only"></p>
   <button type="button" class="zen-exit-btn" id="zen-exit-btn" onclick="toggleZenMode(false)" title="退出专注模式 (F11 或 Esc)">🧘 退出专注 (F11)</button>
@@ -489,6 +517,7 @@
   <script src="assets/enhance.js"></script>
   <script src="assets/editor.js"></script>
   <script src="assets/settings.js"></script>
+  <script src="assets/context_menu.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

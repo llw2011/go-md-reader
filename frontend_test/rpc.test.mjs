@@ -39,7 +39,14 @@ function loadRpcSandbox(overrides = {}) {
     calcSyncedScrollTop: vm.runInContext(`calcSyncedScrollTop`, ctx),
     computeTOCParents: vm.runInContext(`computeTOCParents`, ctx),
     filterCommandItems: vm.runInContext(`filterCommandItems`, ctx),
-    classifyDocumentLink: vm.runInContext(`classifyDocumentLink`, ctx)
+    classifyDocumentLink: vm.runInContext(`classifyDocumentLink`, ctx),
+    applyInlineWrap: vm.runInContext(`applyInlineWrap`, ctx),
+    applyLineHeading: vm.runInContext(`applyLineHeading`, ctx),
+    applyLinePrefix: vm.runInContext(`applyLinePrefix`, ctx),
+    applyIndent: vm.runInContext(`applyIndent`, ctx),
+    applySmartEnter: vm.runInContext(`applySmartEnter`, ctx),
+    applyMarkdownLinkOrImage: vm.runInContext(`applyMarkdownLinkOrImage`, ctx),
+    clampMenuPosition: vm.runInContext(`clampMenuPosition`, ctx)
   };
 }
 
@@ -175,4 +182,111 @@ test("classifyDocumentLink distinguishes anchors, external URLs, blocked schemes
   assert.equal(env.classifyDocumentLink("javascript:alert(1)").kind, "blocked");
   assert.equal(env.classifyDocumentLink("file:///c:/windows/win.ini").kind, "blocked");
   assert.deepEqual({ ...env.classifyDocumentLink("./sub/doc.md#s1") }, { kind: "relative", path: "./sub/doc.md", hash: "s1" });
+});
+
+test("applyInlineWrap wraps selection/placeholder and unwraps surrounding or inner tokens", () => {
+  const env = loadRpcSandbox();
+  // Wrap empty selection
+  const w1 = env.applyInlineWrap("hello ", 6, 6, "**", "**", "文本");
+  assert.equal(w1.value, "hello **文本**");
+  assert.equal(w1.value.slice(w1.selectionStart, w1.selectionEnd), "文本");
+
+  // Unwrap surrounding tokens
+  const u1 = env.applyInlineWrap("hello **world**!", 8, 13, "**", "**");
+  assert.equal(u1.value, "hello world!");
+  assert.equal(u1.value.slice(u1.selectionStart, u1.selectionEnd), "world");
+
+  // Unwrap selected tokens directly
+  const u2 = env.applyInlineWrap("a ~~cut~~ b", 2, 9, "~~", "~~");
+  assert.equal(u2.value, "a cut b");
+  assert.equal(u2.value.slice(u2.selectionStart, u2.selectionEnd), "cut");
+
+  // Single-star italic does not treat double-star bold as already italic
+  const w2 = env.applyInlineWrap("**bold**", 2, 6, "*", "*");
+  assert.equal(w2.value, "***bold***");
+});
+
+test("applyLineHeading toggles, switches, and clears Markdown heading levels", () => {
+  const env = loadRpcSandbox();
+  const h2 = env.applyLineHeading("Title line\nsecond", 3, 3, 2);
+  assert.equal(h2.value, "## Title line\nsecond");
+
+  const h3 = env.applyLineHeading("## Title line\nsecond", 5, 5, 3);
+  assert.equal(h3.value, "### Title line\nsecond");
+
+  const off = env.applyLineHeading("### Title line", 5, 5, 3);
+  assert.equal(off.value, "Title line");
+
+  const clear = env.applyLineHeading("# One\n## Two\n", 0, 13, 0);
+  assert.equal(clear.value, "One\nTwo\n");
+});
+
+test("applyLinePrefix toggles ul, ol, task, and quote prefixes across multi-line selections", () => {
+  const env = loadRpcSandbox();
+  const ul = env.applyLinePrefix("alpha\nbeta", 0, 10, "ul");
+  assert.equal(ul.value, "- alpha\n- beta");
+  assert.equal(env.applyLinePrefix(ul.value, 0, ul.value.length, "ul").value, "alpha\nbeta");
+
+  const ol = env.applyLinePrefix("- alpha\n- beta", 0, 14, "ol");
+  assert.equal(ol.value, "1. alpha\n2. beta");
+  assert.equal(env.applyLinePrefix(ol.value, 0, ol.value.length, "ol").value, "alpha\nbeta");
+
+  const task = env.applyLinePrefix("1. todo one\n2. todo two", 0, 23, "task");
+  assert.equal(task.value, "- [ ] todo one\n- [ ] todo two");
+  assert.equal(env.applyLinePrefix(task.value, 0, task.value.length, "task").value, "todo one\ntodo two");
+
+  const quote = env.applyLinePrefix("line 1\nline 2", 0, 13, "quote");
+  assert.equal(quote.value, "> line 1\n> line 2");
+  assert.equal(env.applyLinePrefix(quote.value, 0, quote.value.length, "quote").value, "line 1\nline 2");
+});
+
+test("applyIndent handles single-caret spaces and multi-line indent/outdent", () => {
+  const env = loadRpcSandbox();
+  const caret = env.applyIndent("abc", 1, 1, false, 2);
+  assert.equal(caret.value, "a  bc");
+  assert.equal(caret.selectionStart, 3);
+
+  const ind = env.applyIndent("one\ntwo", 0, 7, false, 2);
+  assert.equal(ind.value, "  one\n  two");
+
+  const out = env.applyIndent("  one\n\ttwo", 2, 10, true, 2);
+  assert.equal(out.value, "one\ntwo");
+});
+
+test("applySmartEnter continues lists/quotes and exits on empty markers", () => {
+  const env = loadRpcSandbox();
+  assert.equal(env.applySmartEnter("plain text", 5, 5), null);
+
+  const taskCont = env.applySmartEnter("- [x] done", 10, 10);
+  assert.equal(taskCont.value, "- [x] done\n- [ ] ");
+
+  const olCont = env.applySmartEnter("  2. item", 9, 9);
+  assert.equal(olCont.value, "  2. item\n  3. ");
+
+  const quoteCont = env.applySmartEnter("> note", 6, 6);
+  assert.equal(quoteCont.value, "> note\n> ");
+
+  const exitEmpty = env.applySmartEnter("- [ ] item\n- [ ] ", 17, 17);
+  assert.equal(exitEmpty.value, "- [ ] item\n");
+});
+
+test("applyMarkdownLinkOrImage formats selections, URLs, and pasted URLs", () => {
+  const env = loadRpcSandbox();
+  const pasted = env.applyMarkdownLinkOrImage("See Docs now", 4, 8, false, "https://go.dev");
+  assert.equal(pasted.value, "See [Docs](https://go.dev) now");
+
+  const selUrl = env.applyMarkdownLinkOrImage("https://example.com", 0, 19, false);
+  assert.equal(selUrl.value, "[链接文本](https://example.com)");
+  assert.equal(selUrl.value.slice(selUrl.selectionStart, selUrl.selectionEnd), "链接文本");
+
+  const img = env.applyMarkdownLinkOrImage("logo", 0, 4, true);
+  assert.equal(img.value, "![logo](path/to/image.png)");
+  assert.equal(img.value.slice(img.selectionStart, img.selectionEnd), "path/to/image.png");
+});
+
+test("clampMenuPosition keeps context menu within viewport and flips near edges", () => {
+  const env = loadRpcSandbox();
+  assert.deepEqual({ ...env.clampMenuPosition(100, 120, 200, 260, 1280, 720) }, { left: 100, top: 120 });
+  assert.deepEqual({ ...env.clampMenuPosition(1200, 680, 200, 260, 1280, 720) }, { left: 1000, top: 420 });
+  assert.deepEqual({ ...env.clampMenuPosition(50, 50, 220, 300, 240, 320, 8) }, { left: 12, top: 12 });
 });

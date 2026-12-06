@@ -153,6 +153,31 @@ function cycleTabs(step) {
   switchTab(openTabs[nextIdx].id);
 }
 
+async function closeTabList(targetIds) {
+  for (const id of targetIds) {
+    const before = openTabs.length;
+    await closeTab(id);
+    if (openTabs.length === before) break;
+  }
+}
+
+async function closeOtherTabs(keepTabId) {
+  const ids = openTabs.filter(t => t.id !== keepTabId).map(t => t.id);
+  await closeTabList(ids);
+}
+
+async function closeTabsToRight(tabId) {
+  const idx = openTabs.findIndex(t => t.id === tabId);
+  if (idx === -1) return;
+  const ids = openTabs.slice(idx + 1).map(t => t.id);
+  await closeTabList(ids);
+}
+
+async function closeAllTabs() {
+  const ids = openTabs.map(t => t.id);
+  await closeTabList(ids);
+}
+
 // Load current document from backend with race-condition & scroll-position protection
 async function loadFile(preserveScroll = false) {
   const contentEl = document.getElementById("content");

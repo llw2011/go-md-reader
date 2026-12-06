@@ -282,7 +282,21 @@
   display: flex;
   flex-wrap: nowrap;
   flex-shrink: 0;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-tools .btn {
+  padding: 4px 7px;
+  min-inline-size: 27px;
+}
+
+.editor-tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  margin: 0 2px;
+  flex-shrink: 0;
 }
 
 .preview-header {

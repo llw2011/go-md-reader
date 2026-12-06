@@ -150,16 +150,178 @@ function handleEditorInput() {
   }, 160);
 }
 
-function insertSnippet(prefix, suffix) {
+function applyTextareaEdit(textarea, edit) {
+  if (!textarea || !edit) return;
+  textarea.focus();
+  textarea.setSelectionRange(edit.replaceStart, edit.replaceEnd);
+  let applied = false;
+  try {
+    applied = document.execCommand("insertText", false, edit.replacement);
+  } catch (err) {}
+  if (!applied || textarea.value !== edit.value) {
+    textarea.setRangeText(edit.replacement, edit.replaceStart, edit.replaceEnd);
+  }
+  textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+  handleEditorInput();
+}
+
+function insertSnippet(prefix, suffix, placeholder = "文本") {
   const textarea = document.getElementById("editor-textarea");
   if (!textarea) return;
+  const edit = applyInlineWrap(
+    textarea.value,
+    textarea.selectionStart,
+    textarea.selectionEnd,
+    prefix,
+    suffix,
+    placeholder
+  );
+  applyTextareaEdit(textarea, edit);
+}
+
+function applyEditorAction(action, savedSelection = null) {
+  const textarea = document.getElementById("editor-textarea");
+  if (!textarea) return;
+  if (!isEditorOpen) {
+    toggleEditor();
+  }
+  if (savedSelection && typeof savedSelection.start === "number" && typeof savedSelection.end === "number") {
+    textarea.focus();
+    textarea.setSelectionRange(savedSelection.start, savedSelection.end);
+  }
+
+  const text = textarea.value;
   const start = textarea.selectionStart;
   const end = textarea.selectionEnd;
-  const selected = textarea.value.substring(start, end) || "文本";
-  const replacement = prefix + selected + suffix;
-  textarea.setRangeText(replacement, start, end, "select");
-  textarea.focus();
-  handleEditorInput();
+  let edit = null;
+
+  switch (action) {
+    case "bold":
+      edit = applyInlineWrap(text, start, end, "**", "**", "粗体文本");
+      break;
+    case "italic":
+      edit = applyInlineWrap(text, start, end, "*", "*", "斜体文本");
+      break;
+    case "strike":
+      edit = applyInlineWrap(text, start, end, "~~", "~~", "删除线文本");
+      break;
+    case "inlineCode":
+      edit = applyInlineWrap(text, start, end, "`", "`", "代码");
+      break;
+    case "codeBlock":
+      edit = applyInlineWrap(text, start, end, "```\n", "\n```", "代码");
+      break;
+    case "h1":
+    case "h2":
+    case "h3":
+    case "h4":
+    case "h5":
+    case "h6":
+      edit = applyLineHeading(text, start, end, Number(action.slice(1)));
+      break;
+    case "paragraph":
+      edit = applyLineHeading(text, start, end, 0);
+      break;
+    case "ul":
+    case "ol":
+    case "task":
+    case "quote":
+      edit = applyLinePrefix(text, start, end, action);
+      break;
+    case "link":
+      edit = applyMarkdownLinkOrImage(text, start, end, false);
+      break;
+    case "image":
+      edit = applyMarkdownLinkOrImage(text, start, end, true);
+      break;
+    case "hr": {
+      const needNl = start > 0 && text[start - 1] !== "\n" ? "\n\n" : (start > 1 && text[start - 2] !== "\n" ? "\n" : "");
+      const rep = needNl + "---\n\n";
+      edit = makeEditResult(text, start, end, rep, start + rep.length, start + rep.length);
+      break;
+    }
+    case "callout": {
+      const prefix = (start > 0 && text[start - 1] !== "\n") ? "\n> [!NOTE]\n> " : "> [!NOTE]\n> ";
+      edit = applyInlineWrap(text, start, end, prefix, "", "提示内容");
+      break;
+    }
+    case "table": {
+      const lead = (start > 0 && text[start - 1] !== "\n") ? "\n\n" : "";
+      const tbl = lead + "| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |\n";
+      const headerStart = start + lead.length + 2;
+      edit = makeEditResult(text, start, end, tbl, headerStart, headerStart + 2);
+      break;
+    }
+    default:
+      return;
+  }
+
+  if (edit) {
+    applyTextareaEdit(textarea, edit);
+  }
+}
+
+function initEditorEnhancements() {
+  const textarea = document.getElementById("editor-textarea");
+  if (!textarea || textarea.dataset.enhBound) return;
+  textarea.dataset.enhBound = "1";
+
+  textarea.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      applyTextareaEdit(textarea, applyIndent(textarea.value, textarea.selectionStart, textarea.selectionEnd, e.shiftKey, 2));
+      return;
+    }
+
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const enterEdit = applySmartEnter(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+      if (enterEdit) {
+        e.preventDefault();
+        applyTextareaEdit(textarea, enterEdit);
+      }
+      return;
+    }
+
+    if (!e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key.toLowerCase();
+    let action = "";
+
+    if (!e.shiftKey) {
+      if (k === "b") action = "bold";
+      else if (k === "i") action = "italic";
+      else if (k === "`" || e.code === "Backquote") action = "inlineCode";
+      else if (/^[1-6]$/.test(e.key)) action = "h" + e.key;
+    } else {
+      if (k === "x") action = "strike";
+      else if (k === "c") action = "codeBlock";
+      else if (k === "u") action = "ul";
+      else if (k === "o") action = "ol";
+      else if (k === "t") action = "task";
+      else if (k === "q") action = "quote";
+      else if (k === "k") action = "link";
+      else if (e.key === "-" || e.key === "_" || e.code === "Minus") action = "hr";
+    }
+
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      applyEditorAction(action);
+    }
+  });
+
+  textarea.addEventListener("paste", (e) => {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    if (end <= start) return;
+    const pasted = (e.clipboardData && e.clipboardData.getData("text/plain") || "").trim();
+    if (/^https?:\/\/\S+$/i.test(pasted)) {
+      e.preventDefault();
+      applyTextareaEdit(textarea, applyMarkdownLinkOrImage(textarea.value, start, end, false, pasted));
+      showToast("✓ 已自动转换为 Markdown 超链接");
+    }
+  });
 }
 
 async function autoFormatDocument() {

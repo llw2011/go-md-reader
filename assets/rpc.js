@@ -196,3 +196,269 @@ function classifyDocumentLink(href) {
   }
   return { kind: "relative", path: raw, hash: "" };
 }
+
+function makeEditResult(text, replaceStart, replaceEnd, replacement, selectionStart, selectionEnd) {
+  const value = text.slice(0, replaceStart) + replacement + text.slice(replaceEnd);
+  return {
+    replaceStart,
+    replaceEnd,
+    replacement,
+    selectionStart,
+    selectionEnd,
+    value
+  };
+}
+
+function getLineSpan(text, start, end) {
+  const s = Math.max(0, Math.min(start, text.length));
+  const e = Math.max(s, Math.min(end, text.length));
+  const lineStart = s === 0 ? 0 : text.lastIndexOf("\n", s - 1) + 1;
+  const effectiveEnd = (e > s && text[e - 1] === "\n") ? e - 1 : e;
+  const rawEnd = text.indexOf("\n", effectiveEnd);
+  const lineEnd = rawEnd === -1 ? text.length : rawEnd;
+  return { lineStart, lineEnd, s, e };
+}
+
+function hasExactSurrounding(text, start, end, prefix, suffix) {
+  if (start < prefix.length || end + suffix.length > text.length) return false;
+  if (text.slice(start - prefix.length, start) !== prefix || text.slice(end, end + suffix.length) !== suffix) {
+    return false;
+  }
+  if (prefix === "*" && suffix === "*") {
+    const prevTwo = start >= 2 ? text.slice(start - 2, start) : "";
+    const nextTwo = end + 2 <= text.length ? text.slice(end, end + 2) : "";
+    const prevThree = start >= 3 ? text.slice(start - 3, start) : "";
+    const nextThree = end + 3 <= text.length ? text.slice(end, end + 3) : "";
+    if (prevTwo === "**" && nextTwo === "**" && !(prevThree === "***" && nextThree === "***")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function applyInlineWrap(text, start, end, prefix, suffix, placeholder = "文本") {
+  const s = Math.max(0, Math.min(start, text.length));
+  const e = Math.max(s, Math.min(end, text.length));
+  const selected = text.slice(s, e);
+
+  if (hasExactSurrounding(text, s, e, prefix, suffix)) {
+    const rStart = s - prefix.length;
+    const rEnd = e + suffix.length;
+    return makeEditResult(text, rStart, rEnd, selected, rStart, rStart + selected.length);
+  }
+
+  const isDoubleStarWhenSingle = prefix === "*" && suffix === "*" &&
+    selected.startsWith("**") && selected.endsWith("**") &&
+    !(selected.startsWith("***") && selected.endsWith("***"));
+  if (!isDoubleStarWhenSingle && selected.length >= prefix.length + suffix.length &&
+      selected.startsWith(prefix) && selected.endsWith(suffix)) {
+    const inner = selected.slice(prefix.length, selected.length - suffix.length);
+    return makeEditResult(text, s, e, inner, s, s + inner.length);
+  }
+
+  const inner = selected || placeholder;
+  const replacement = prefix + inner + suffix;
+  const selStart = s + prefix.length;
+  return makeEditResult(text, s, e, replacement, selStart, selStart + inner.length);
+}
+
+function applyLineHeading(text, start, end, level) {
+  const { lineStart, lineEnd, s, e } = getLineSpan(text, start, end);
+  const block = text.slice(lineStart, lineEnd);
+  const lines = block.split("\n");
+  const lvl = Math.max(0, Math.min(6, Number(level) || 0));
+  const targetPrefix = lvl > 0 ? "#".repeat(lvl) + " " : "";
+
+  let newLines;
+  if (lines.length === 1 && lvl > 0 && lines[0].startsWith(targetPrefix)) {
+    newLines = [lines[0].slice(targetPrefix.length)];
+  } else {
+    newLines = lines.map(line => targetPrefix + line.replace(/^#{1,6}\s+/, ""));
+  }
+
+  const replacement = newLines.join("\n");
+  if (lines.length === 1) {
+    const delta = replacement.length - block.length;
+    const minPos = lineStart;
+    const maxPos = lineStart + replacement.length;
+    const nextStart = Math.max(minPos, Math.min(maxPos, s + delta));
+    const nextEnd = Math.max(nextStart, Math.min(maxPos, e + delta));
+    return makeEditResult(text, lineStart, lineEnd, replacement, nextStart, nextEnd);
+  }
+  return makeEditResult(text, lineStart, lineEnd, replacement, lineStart, lineStart + replacement.length);
+}
+
+function applyLinePrefix(text, start, end, mode) {
+  const { lineStart, lineEnd, s, e } = getLineSpan(text, start, end);
+  const block = text.slice(lineStart, lineEnd);
+  const lines = block.split("\n");
+  const nonEmpty = lines.filter(l => l.trim().length > 0);
+  const targetLines = nonEmpty.length > 0 ? nonEmpty : lines;
+
+  let newLines;
+  if (mode === "quote") {
+    const allQuoted = targetLines.every(l => /^\s*>\s?/.test(l));
+    newLines = lines.map(line => {
+      if (nonEmpty.length > 0 && line.trim().length === 0) return line;
+      return allQuoted ? line.replace(/^(\s*)>\s?/, "$1") : line.replace(/^(\s*)/, "$1> ");
+    });
+  } else if (mode === "ul") {
+    const allUL = targetLines.every(l => /^\s*-\s+(?!\[[ xX]\])/.test(l));
+    newLines = lines.map(line => {
+      if (nonEmpty.length > 0 && line.trim().length === 0) return line;
+      if (allUL) return line.replace(/^(\s*)-\s+/, "$1");
+      return line.replace(/^(\s*)(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)?/, "$1- ");
+    });
+  } else if (mode === "task") {
+    const allTask = targetLines.every(l => /^\s*[-*+]\s+\[[ xX]\]\s+/.test(l));
+    newLines = lines.map(line => {
+      if (nonEmpty.length > 0 && line.trim().length === 0) return line;
+      if (allTask) return line.replace(/^(\s*)[-*+]\s+\[[ xX]\]\s+/, "$1");
+      return line.replace(/^(\s*)(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)?/, "$1- [ ] ");
+    });
+  } else if (mode === "ol") {
+    const allOL = targetLines.every(l => /^\s*\d+\.\s+/.test(l));
+    let idx = 1;
+    newLines = lines.map(line => {
+      if (nonEmpty.length > 0 && line.trim().length === 0) return line;
+      if (allOL) return line.replace(/^(\s*)\d+\.\s+/, "$1");
+      return line.replace(/^(\s*)(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)?/, `$1${idx++}. `);
+    });
+  } else {
+    newLines = lines;
+  }
+
+  const replacement = newLines.join("\n");
+  if (lines.length === 1) {
+    const delta = replacement.length - block.length;
+    const maxPos = lineStart + replacement.length;
+    const nextStart = Math.max(lineStart, Math.min(maxPos, s + delta));
+    const nextEnd = Math.max(nextStart, Math.min(maxPos, e + delta));
+    return makeEditResult(text, lineStart, lineEnd, replacement, nextStart, nextEnd);
+  }
+  return makeEditResult(text, lineStart, lineEnd, replacement, lineStart, lineStart + replacement.length);
+}
+
+function applyIndent(text, start, end, outdent = false, spaces = 2) {
+  const pad = " ".repeat(Math.max(1, spaces));
+  if (start === end && !outdent) {
+    return makeEditResult(text, start, end, pad, start + pad.length, start + pad.length);
+  }
+  const { lineStart, lineEnd, s, e } = getLineSpan(text, start, end);
+  const block = text.slice(lineStart, lineEnd);
+  const lines = block.split("\n");
+  const outdentRegex = new RegExp(`^(?:\\t| {1,${Math.max(1, spaces)}})`);
+
+  let firstDelta = 0;
+  let totalDelta = 0;
+  const newLines = lines.map((line, i) => {
+    let nextLine;
+    if (outdent) {
+      nextLine = line.replace(outdentRegex, "");
+    } else {
+      nextLine = pad + line;
+    }
+    const d = nextLine.length - line.length;
+    if (i === 0) firstDelta = d;
+    totalDelta += d;
+    return nextLine;
+  });
+
+  const replacement = newLines.join("\n");
+  if (lines.length === 1) {
+    const maxPos = lineStart + replacement.length;
+    const nextStart = Math.max(lineStart, Math.min(maxPos, s + firstDelta));
+    const nextEnd = Math.max(nextStart, Math.min(maxPos, e + firstDelta));
+    return makeEditResult(text, lineStart, lineEnd, replacement, nextStart, nextEnd);
+  }
+  const nextStart = Math.max(lineStart, s + firstDelta);
+  const nextEnd = Math.max(nextStart, e + totalDelta);
+  return makeEditResult(text, lineStart, lineEnd, replacement, nextStart, nextEnd);
+}
+
+function applySmartEnter(text, start, end) {
+  if (start !== end) return null;
+  const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+  const before = text.slice(lineStart, start);
+  const nextNl = text.indexOf("\n", start);
+  const lineEnd = nextNl === -1 ? text.length : nextNl;
+  const after = text.slice(start, lineEnd);
+
+  let nextPrefix = "";
+  let bodyBefore = "";
+  let matched = false;
+
+  let m = before.match(/^(\s*)([-*+])\s+\[[ xX]\]\s(.*)$/);
+  if (m) {
+    matched = true;
+    nextPrefix = `${m[1]}${m[2]} [ ] `;
+    bodyBefore = m[3];
+  } else if ((m = before.match(/^(\s*)([-*+])\s(.*)$/))) {
+    matched = true;
+    nextPrefix = `${m[1]}${m[2]} `;
+    bodyBefore = m[3];
+  } else if ((m = before.match(/^(\s*)(\d+)\.\s(.*)$/))) {
+    matched = true;
+    nextPrefix = `${m[1]}${Number(m[2]) + 1}. `;
+    bodyBefore = m[3];
+  } else if ((m = before.match(/^(\s*>\s?)(.*)$/))) {
+    matched = true;
+    nextPrefix = m[1];
+    bodyBefore = m[2];
+  }
+
+  if (!matched) return null;
+  if (bodyBefore.trim().length === 0 && after.trim().length === 0) {
+    return makeEditResult(text, lineStart, start, "", lineStart, lineStart);
+  }
+  const insertion = "\n" + nextPrefix;
+  const caret = start + insertion.length;
+  return makeEditResult(text, start, start, insertion, caret, caret);
+}
+
+function applyMarkdownLinkOrImage(text, start, end, isImage = false, pastedUrl = "") {
+  const s = Math.max(0, Math.min(start, text.length));
+  const e = Math.max(s, Math.min(end, text.length));
+  const selected = text.slice(s, e);
+  const bang = isImage ? "!" : "";
+  const defaultLabel = isImage ? "图片描述" : "链接文本";
+  const defaultUrl = isImage ? "path/to/image.png" : "https://";
+  const isHttpUrl = (str) => /^https?:\/\/\S+$/i.test(String(str || "").trim());
+
+  if (pastedUrl && isHttpUrl(pastedUrl) && e > s) {
+    const cleanUrl = pastedUrl.trim();
+    const rep = `${bang}[${selected}](${cleanUrl})`;
+    const caret = s + rep.length;
+    return makeEditResult(text, s, e, rep, caret, caret);
+  }
+
+  if (isHttpUrl(selected)) {
+    const cleanUrl = selected.trim();
+    const rep = `${bang}[${defaultLabel}](${cleanUrl})`;
+    const labelStart = s + bang.length + 1;
+    return makeEditResult(text, s, e, rep, labelStart, labelStart + defaultLabel.length);
+  }
+
+  const label = selected || defaultLabel;
+  const rep = `${bang}[${label}](${defaultUrl})`;
+  const urlStart = s + bang.length + 1 + label.length + 2;
+  return makeEditResult(text, s, e, rep, urlStart, urlStart + defaultUrl.length);
+}
+
+function clampMenuPosition(x, y, menuW, menuH, vw, vh, margin = 8) {
+  let left = x;
+  if (left + menuW + margin > vw) {
+    left = (x - menuW >= margin) ? (x - menuW) : Math.max(margin, vw - menuW - margin);
+  } else {
+    left = Math.max(margin, left);
+  }
+
+  let top = y;
+  if (top + menuH + margin > vh) {
+    top = (y - menuH >= margin) ? (y - menuH) : Math.max(margin, vh - menuH - margin);
+  } else {
+    top = Math.max(margin, top);
+  }
+
+  return { left: Math.round(left), top: Math.round(top) };
+}

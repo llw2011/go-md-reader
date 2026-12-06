@@ -46,7 +46,8 @@ function loadRpcSandbox(overrides = {}) {
     applyIndent: vm.runInContext(`applyIndent`, ctx),
     applySmartEnter: vm.runInContext(`applySmartEnter`, ctx),
     applyMarkdownLinkOrImage: vm.runInContext(`applyMarkdownLinkOrImage`, ctx),
-    clampMenuPosition: vm.runInContext(`clampMenuPosition`, ctx)
+    clampMenuPosition: vm.runInContext(`clampMenuPosition`, ctx),
+    calcTooltipPosition: vm.runInContext(`calcTooltipPosition`, ctx)
   };
 }
 
@@ -289,4 +290,16 @@ test("clampMenuPosition keeps context menu within viewport and flips near edges"
   assert.deepEqual({ ...env.clampMenuPosition(100, 120, 200, 260, 1280, 720) }, { left: 100, top: 120 });
   assert.deepEqual({ ...env.clampMenuPosition(1200, 680, 200, 260, 1280, 720) }, { left: 1000, top: 420 });
   assert.deepEqual({ ...env.clampMenuPosition(50, 50, 220, 300, 240, 320, 8) }, { left: 12, top: 12 });
+});
+
+test("calcTooltipPosition centers, clamps edge overflow with arrowX tracking, and flips to top", () => {
+  const env = loadRpcSandbox();
+  const centered = env.calcTooltipPosition({ left: 300, top: 80, width: 40, height: 28, bottom: 108 }, 120, 32, 1280, 720, 8);
+  assert.deepEqual({ ...centered }, { left: 260, top: 116, placement: "bottom", arrowX: 60 });
+
+  const clampedLeft = env.calcTooltipPosition({ left: 4, top: 80, width: 24, height: 28, bottom: 108 }, 120, 32, 1280, 720, 8);
+  assert.deepEqual({ ...clampedLeft }, { left: 8, top: 116, placement: "bottom", arrowX: 12 });
+
+  const flippedTop = env.calcTooltipPosition({ left: 400, top: 680, width: 40, height: 28, bottom: 708 }, 120, 32, 1280, 720, 8);
+  assert.deepEqual({ ...flippedTop }, { left: 360, top: 640, placement: "top", arrowX: 60 });
 });

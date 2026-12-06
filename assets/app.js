@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initEditorScrollSync();
   if (typeof initEditorEnhancements === "function") initEditorEnhancements();
   if (typeof initContextMenu === "function") initContextMenu();
+  if (typeof initTooltips === "function") initTooltips();
   loadFile();
   renderRecentMenu();
 
@@ -413,6 +414,7 @@ function initShortcuts() {
       const ctxOpen = typeof isContextMenuOpen === "function" && isContextMenuOpen();
       const hasOpenOverlay = ctxOpen || !!document.querySelector(".modal-backdrop.show, .search-container.active, .dropdown-menu.show");
       if (typeof closeContextMenu === "function") closeContextMenu();
+      if (typeof hideTooltip === "function") hideTooltip();
       closeConfirmDialog();
       closeCommandPalette();
       closeShortcutsModal();

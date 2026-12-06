@@ -259,43 +259,59 @@
 }
 
 .editor-header {
+  height: 44px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 0 8px;
   background: var(--bg-toolbar);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   flex-wrap: nowrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
   font-size: 12px;
   flex-shrink: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.editor-header::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: editor-bar;
 }
 
 .editor-tools {
+  width: 100%;
   display: flex;
   flex-wrap: nowrap;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: clamp(2px, 0.5vw, 5px);
 }
 
 .editor-tools .btn {
-  padding: 4px 7px;
-  min-inline-size: 27px;
+  flex: 1 1 0;
+  min-inline-size: 20px;
+  max-inline-size: 38px;
+  min-block-size: clamp(24px, 4.4vw, 29px);
+  padding: 2px 3px;
+  font-size: clamp(0.6875rem, 1vw, 0.75rem);
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.editor-tools .btn .editor-icon {
+  width: 1.12em;
+  height: 1.12em;
+  flex-shrink: 0;
+  display: block;
+}
+
+.editor-btn-label {
+  display: none;
 }
 
 .editor-tool-sep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--border-strong);
-  margin: 0 2px;
+  margin: 0 1px;
   flex-shrink: 0;
 }
 
@@ -305,8 +321,9 @@
   top: 0;
   z-index: 15;
   width: 100%;
+  height: 44px;
   min-height: 44px;
-  padding: 6px 16px;
+  padding: 0 12px;
   background: var(--bg-toolbar);
   border-bottom: 1px solid var(--border-color);
   align-items: center;
@@ -315,6 +332,8 @@
   font-size: 12px;
   flex-shrink: 0;
   user-select: none;
+  container-type: inline-size;
+  container-name: preview-bar;
 }
 
 .editor-pane.active ~ .content-area .preview-header {
@@ -324,12 +343,73 @@
 .preview-header-title {
   font-weight: 600;
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .preview-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: clamp(4px, 0.8vw, 6px);
+  min-width: 0;
+}
+
+@supports (font-size: 1cqi) {
+  .editor-header {
+    padding: 0 clamp(6px, 1.4cqi, 12px);
+  }
+
+  .editor-tools {
+    gap: clamp(2px, 0.55cqi, 5px);
+  }
+
+  .editor-tools .btn {
+    min-inline-size: clamp(20px, 4.1cqi, 30px);
+    max-inline-size: 40px;
+    min-block-size: clamp(24px, 4.6cqi, 29px);
+    padding: clamp(2px, 0.4cqi, 4px) clamp(2px, 0.65cqi, 7px);
+    font-size: clamp(0.6875rem, 1.85cqi, 0.75rem);
+    border-radius: clamp(5px, 0.9cqi, 8px);
+  }
+
+  .editor-tool-sep {
+    height: clamp(12px, 2.2cqi, 16px);
+    margin: 0 clamp(0px, 0.25cqi, 2px);
+  }
+
+  .preview-header {
+    padding: 0 clamp(8px, 1.8cqi, 16px);
+  }
+
+  .preview-header-actions {
+    gap: clamp(4px, 0.9cqi, 6px);
+  }
+
+  .preview-header-actions .btn {
+    min-block-size: clamp(24px, 4.6cqi, 29px);
+    padding: clamp(2px, 0.5cqi, 4px) clamp(6px, 1.2cqi, 10px);
+    font-size: clamp(0.6875rem, 1.85cqi, 0.75rem);
+  }
+}
+
+@supports (container-type: inline-size) {
+  @container editor-bar (min-width: 720px) {
+    .editor-btn-label {
+      display: inline;
+    }
+
+    .editor-tools .btn-labeled {
+      flex: 1.6 1 0;
+      max-inline-size: 74px;
+    }
+  }
+
+  @container preview-bar (max-width: 540px) {
+    .preview-title-text,
+    .preview-btn-secondary-label {
+      display: none;
+    }
+  }
 }
 
 .editor-textarea {

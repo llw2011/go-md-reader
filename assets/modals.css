@@ -776,3 +776,133 @@
   margin: 4px 6px;
 }
 
+/* Custom Elevated Tooltip Popover */
+[popover].app-tooltip {
+  --tooltip-bg: rgba(24, 24, 27, 0.94);
+  --tooltip-fg: #fafaf9;
+  --tooltip-border: rgba(255, 255, 255, 0.14);
+  --tooltip-kbd-bg: rgba(255, 255, 255, 0.14);
+  --tooltip-kbd-border: rgba(255, 255, 255, 0.22);
+  display: none;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 10050;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  border: 1px solid var(--tooltip-border);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+[data-theme="dark"] [popover].app-tooltip,
+[data-theme="nord"] [popover].app-tooltip {
+  --tooltip-bg: #272c36;
+  --tooltip-fg: #f3f4f6;
+  --tooltip-border: rgba(255, 255, 255, 0.18);
+  --tooltip-kbd-bg: rgba(255, 255, 255, 0.12);
+  --tooltip-kbd-border: rgba(255, 255, 255, 0.22);
+}
+
+[popover].app-tooltip:is(:popover-open, .app-tooltip-fallback-open),
+.app-tooltip.app-tooltip-fallback-open {
+  display: block;
+}
+
+@supports not selector(:popover-open) {
+  [popover].app-tooltip:not(.app-tooltip-fallback-open) {
+    display: none;
+  }
+}
+
+[popover].app-tooltip::before {
+  content: "";
+  position: absolute;
+  left: var(--tooltip-arrow-x, 50%);
+  width: 8px;
+  height: 8px;
+  background: var(--tooltip-bg);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+[popover].app-tooltip[data-placement="bottom"]::before {
+  top: -5px;
+  border-top: 1px solid var(--tooltip-border);
+  border-left: 1px solid var(--tooltip-border);
+}
+
+[popover].app-tooltip[data-placement="top"]::before {
+  bottom: -5px;
+  border-right: 1px solid var(--tooltip-border);
+  border-bottom: 1px solid var(--tooltip-border);
+}
+
+.app-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.app-tooltip-title {
+  font-weight: 600;
+}
+
+.app-tooltip-kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--tooltip-fg);
+  background: var(--tooltip-kbd-bg);
+  border: 1px solid var(--tooltip-kbd-border);
+}
+
+.app-tooltip-desc {
+  margin-top: 3px;
+  font-size: 11px;
+  opacity: 0.82;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:popover-open) {
+    [popover].app-tooltip {
+      opacity: 0;
+      translate: 0 3px;
+      transition: opacity, translate, display, overlay;
+      transition-duration: 0.11s;
+      transition-behavior: allow-discrete;
+    }
+
+    [popover].app-tooltip[data-placement="top"] {
+      translate: 0 -3px;
+    }
+
+    [popover].app-tooltip:popover-open {
+      opacity: 1;
+      translate: 0 0;
+      @starting-style { opacity: 0; }
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  [popover].app-tooltip {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}
+

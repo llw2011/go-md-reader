@@ -720,6 +720,7 @@
     if (!menu || !list || !anchor) return;
 
     closeAllDropdowns();
+    hideTooltip();
     buildMenuListDOM(list, items, label);
 
     anchor.style.left = `${x}px`;
@@ -821,7 +822,223 @@
     });
   }
 
+  // Accessible Singleton Tooltip Popover (WCAG 1.4.13 Hoverable/Dismissible/Persistent)
+  let activeTipTrigger = null;
+  let tipShowTimer = null;
+  let tipHideTimer = null;
+  let lastTipShownAt = 0;
+
+  function getTooltipEl() {
+    return document.getElementById("app-tooltip");
+  }
+
+  function isTooltipHintSupported() {
+    const probe = document.createElement("div");
+    probe.popover = "hint";
+    return probe.popover === "hint";
+  }
+
+  function isTooltipOpen(tip) {
+    if (!tip) return false;
+    if (supportsPopover) {
+      try {
+        return tip.matches(":popover-open");
+      } catch (e) {}
+    }
+    return tip.classList.contains("app-tooltip-fallback-open");
+  }
+
+  function hideTooltip() {
+    clearTimeout(tipShowTimer);
+    clearTimeout(tipHideTimer);
+    const tip = getTooltipEl();
+    if (activeTipTrigger && activeTipTrigger.getAttribute("aria-describedby") === "app-tooltip") {
+      activeTipTrigger.removeAttribute("aria-describedby");
+    }
+    activeTipTrigger = null;
+    if (!tip) return;
+    if (supportsPopover && typeof tip.hidePopover === "function") {
+      try {
+        if (tip.matches(":popover-open")) tip.hidePopover();
+      } catch (e) {}
+    }
+    tip.classList.remove("app-tooltip-fallback-open");
+  }
+
+  function renderTooltipContent(tip, titleText, shortcutText, descText) {
+    tip.textContent = "";
+    const row = document.createElement("div");
+    row.className = "app-tooltip-row";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "app-tooltip-title";
+    titleEl.textContent = titleText;
+    row.appendChild(titleEl);
+
+    if (shortcutText) {
+      const kbd = document.createElement("kbd");
+      kbd.className = "app-tooltip-kbd";
+      kbd.textContent = shortcutText;
+      row.appendChild(kbd);
+    }
+    tip.appendChild(row);
+
+    if (descText) {
+      const descEl = document.createElement("div");
+      descEl.className = "app-tooltip-desc";
+      descEl.textContent = descText;
+      tip.appendChild(descEl);
+    }
+  }
+
+  function showTooltipFor(trigger) {
+    const tip = getTooltipEl();
+    if (!tip || !trigger || !trigger.isConnected) return;
+    if (isContextMenuOpen()) return;
+
+    const titleText = (trigger.getAttribute("data-tooltip") || "").trim();
+    const shortcutText = (trigger.getAttribute("data-shortcut") || "").trim();
+    const descText = (trigger.getAttribute("data-tooltip-desc") || "").trim();
+    if (!titleText) return;
+
+    if (activeTipTrigger && activeTipTrigger !== trigger && activeTipTrigger.getAttribute("aria-describedby") === "app-tooltip") {
+      activeTipTrigger.removeAttribute("aria-describedby");
+    }
+    activeTipTrigger = trigger;
+
+    renderTooltipContent(tip, titleText, shortcutText, descText);
+
+    if (!supportsPopover) {
+      tip.classList.add("app-tooltip-fallback-open");
+    } else {
+      if (!isTooltipHintSupported() && tip.getAttribute("popover") === "hint") {
+        tip.setAttribute("popover", "manual");
+      }
+      if (isTooltipOpen(tip)) {
+        try { tip.hidePopover(); } catch (e) {}
+      }
+      try {
+        tip.showPopover();
+      } catch (e) {
+        tip.classList.add("app-tooltip-fallback-open");
+      }
+    }
+
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const trigRect = trigger.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const pos = calcTooltipPosition(
+      trigRect,
+      tipRect.width || 160,
+      tipRect.height || 32,
+      window.innerWidth,
+      window.innerHeight,
+      8
+    );
+
+    tip.style.left = `${pos.left}px`;
+    tip.style.top = `${pos.top}px`;
+    tip.setAttribute("data-placement", pos.placement);
+    tip.style.setProperty("--tooltip-arrow-x", `${pos.arrowX}px`);
+
+    const accessibleName = (
+      trigger.getAttribute("aria-label") ||
+      trigger.textContent ||
+      ""
+    ).replace(/\s+/g, " ").trim();
+    const fullHintText = [titleText, shortcutText, descText].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    if (!trigger.hasAttribute("aria-describedby") && fullHintText && fullHintText !== accessibleName) {
+      trigger.setAttribute("aria-describedby", "app-tooltip");
+    }
+
+    lastTipShownAt = Date.now();
+  }
+
+  function scheduleShowTooltip(trigger, delayMs) {
+    clearTimeout(tipShowTimer);
+    clearTimeout(tipHideTimer);
+    const warm = (Date.now() - lastTipShownAt) < 350;
+    const wait = warm ? 0 : delayMs;
+    if (wait <= 0) {
+      showTooltipFor(trigger);
+    } else {
+      tipShowTimer = setTimeout(() => showTooltipFor(trigger), wait);
+    }
+  }
+
+  function scheduleHideTooltip(delayMs = 110) {
+    clearTimeout(tipShowTimer);
+    clearTimeout(tipHideTimer);
+    tipHideTimer = setTimeout(() => hideTooltip(), delayMs);
+  }
+
+  function initTooltips() {
+    const tip = getTooltipEl();
+    if (!tip || tip.dataset.tipBound) return;
+    tip.dataset.tipBound = "1";
+
+    if (!isTooltipHintSupported()) {
+      tip.setAttribute("popover", "manual");
+    }
+
+    // Upfront ARIA scan so icon-only controls always carry an accessible name
+    document.querySelectorAll("[data-tooltip]").forEach(el => {
+      const hasName = el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby") || el.textContent.trim().length > 0;
+      if (!hasName) {
+        el.setAttribute("aria-label", el.getAttribute("data-tooltip") || "");
+      }
+    });
+
+    document.addEventListener("pointerover", (e) => {
+      const trigger = e.target && e.target.closest ? e.target.closest("[data-tooltip]") : null;
+      if (!trigger) return;
+      if (e.relatedTarget && trigger.contains(e.relatedTarget)) return;
+      scheduleShowTooltip(trigger, 260);
+    });
+
+    document.addEventListener("pointerout", (e) => {
+      const trigger = e.target && e.target.closest ? e.target.closest("[data-tooltip]") : null;
+      if (!trigger) return;
+      if (e.relatedTarget && (trigger.contains(e.relatedTarget) || tip.contains(e.relatedTarget))) return;
+      scheduleHideTooltip(110);
+    });
+
+    tip.addEventListener("pointerenter", () => {
+      clearTimeout(tipHideTimer);
+    });
+
+    tip.addEventListener("pointerleave", (e) => {
+      if (e.relatedTarget && activeTipTrigger && activeTipTrigger.contains(e.relatedTarget)) return;
+      scheduleHideTooltip(110);
+    });
+
+    document.addEventListener("focusin", (e) => {
+      const trigger = e.target && e.target.closest ? e.target.closest("[data-tooltip]") : null;
+      if (!trigger) return;
+      try {
+        if (!trigger.matches(":focus-visible")) return;
+      } catch (err) {}
+      scheduleShowTooltip(trigger, 0);
+    });
+
+    document.addEventListener("focusout", (e) => {
+      if (!activeTipTrigger) return;
+      if (e.relatedTarget && activeTipTrigger.contains(e.relatedTarget)) return;
+      hideTooltip();
+    });
+
+    document.addEventListener("pointerdown", () => hideTooltip());
+    document.addEventListener("scroll", () => {
+      if (isTooltipOpen(tip) || tipShowTimer) hideTooltip();
+    }, true);
+    window.addEventListener("blur", () => hideTooltip());
+    window.addEventListener("resize", () => hideTooltip());
+  }
+
   window.initContextMenu = initContextMenu;
   window.closeContextMenu = closeContextMenu;
   window.isContextMenuOpen = isContextMenuOpen;
+  window.initTooltips = initTooltips;
+  window.hideTooltip = hideTooltip;
 })();

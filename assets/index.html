@@ -28,7 +28,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill">v2.4.8</span>
+        <span class="titlebar-ver-pill">v2.4.9</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -51,26 +51,26 @@
     <header class="toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="文档工具栏" aria-controls="content-area">
       <div class="toolbar-left">
         <div class="toolbar-group" role="group" aria-label="文件与导航">
-          <button type="button" class="btn" id="sidebar-btn" aria-pressed="true" aria-label="侧栏" onclick="toggleSidebar()" title="展开/折叠侧边栏 (Ctrl+B)">📑<span class="btn-label"> 侧栏</span></button>
-          <button type="button" class="btn btn-primary" aria-label="打开" onclick="openFileDialog()" title="打开文件 (Ctrl+O)">📂<span class="btn-label"> 打开</span></button>
+          <button type="button" class="btn" id="sidebar-btn" aria-pressed="true" aria-label="侧栏" onclick="toggleSidebar()" data-tooltip="展开 / 折叠侧边栏" data-shortcut="Ctrl+B">📑<span class="btn-label"> 侧栏</span></button>
+          <button type="button" class="btn btn-primary" aria-label="打开" onclick="openFileDialog()" data-tooltip="打开文档" data-shortcut="Ctrl+O">📂<span class="btn-label"> 打开</span></button>
 
           <!-- Recent Files Dropdown -->
           <div class="dropdown">
-            <button type="button" class="btn" id="recent-btn" aria-haspopup="menu" aria-expanded="false" aria-label="最近" onclick="toggleDropdown('recent-menu', event)" title="最近打开的文档历史">🕒<span class="btn-label"> 最近</span> ▾</button>
+            <button type="button" class="btn" id="recent-btn" aria-haspopup="menu" aria-expanded="false" aria-label="最近" onclick="toggleDropdown('recent-menu', event)" data-tooltip="最近打开的文档历史">🕒<span class="btn-label"> 最近</span> ▾</button>
             <ul class="dropdown-menu" id="recent-menu" role="menu" aria-label="最近打开的文档"></ul>
           </div>
         </div>
 
-        <button type="button" class="toolbar-meta" id="doc-meta" onclick="showStatsModal()" title="点击查看详细统计与属性">未打开文档</button>
+        <button type="button" class="toolbar-meta" id="doc-meta" onclick="showStatsModal()" data-tooltip="查看详细统计与属性">未打开文档</button>
       </div>
 
       <div class="toolbar-right">
         <div class="toolbar-group" role="group" aria-label="视图与排版">
-          <button type="button" class="btn" id="edit-btn" aria-pressed="false" aria-label="编辑" onclick="toggleEditor()" title="编辑文档 (Ctrl+E)">✏️<span class="btn-label"> 编辑</span></button>
-          <button type="button" class="btn" id="format-btn" aria-label="排版" onclick="autoFormatDocument()" title="一键排版 (Ctrl+Shift+F)">✨<span class="btn-label"> 排版</span></button>
-          <button type="button" class="btn" aria-label="搜索" onclick="toggleSearch()" title="查找文字 (Ctrl+F)">🔍<span class="btn-label"> 搜索</span></button>
+          <button type="button" class="btn" id="edit-btn" aria-pressed="false" aria-label="编辑" onclick="toggleEditor()" data-tooltip="编辑 / 源码分屏" data-shortcut="Ctrl+E">✏️<span class="btn-label"> 编辑</span></button>
+          <button type="button" class="btn" id="format-btn" aria-label="排版" onclick="autoFormatDocument()" data-tooltip="一键自动排版" data-shortcut="Ctrl+Shift+F">✨<span class="btn-label"> 排版</span></button>
+          <button type="button" class="btn" aria-label="搜索" onclick="toggleSearch()" data-tooltip="页内查找文字" data-shortcut="Ctrl+F">🔍<span class="btn-label"> 搜索</span></button>
           <div class="dropdown">
-            <button type="button" class="btn" id="theme-btn" aria-haspopup="true" aria-expanded="false" aria-label="外观" onclick="toggleDropdown('theme-menu', event)" title="外观">
+            <button type="button" class="btn" id="theme-btn" aria-haspopup="true" aria-expanded="false" aria-label="外观" onclick="toggleDropdown('theme-menu', event)" data-tooltip="主题、字体与字号设置">
               <span id="theme-icon">☀️</span><span class="btn-label" id="theme-label"> 浅色</span> ▾
             </button>
             <div class="dropdown-menu dropdown-right theme-popover" id="theme-menu" role="dialog" aria-label="阅读外观">
@@ -134,7 +134,7 @@
         <div class="toolbar-group" role="group" aria-label="导出与系统设置">
           <!-- Export Suite Dropdown -->
           <div class="dropdown">
-            <button type="button" class="btn" id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-label="导出" onclick="toggleDropdown('export-menu', event)" title="导出与复制">📤<span class="btn-label"> 导出</span> ▾</button>
+            <button type="button" class="btn" id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-label="导出" onclick="toggleDropdown('export-menu', event)" data-tooltip="导出与复制">📤<span class="btn-label"> 导出</span> ▾</button>
             <ul class="dropdown-menu dropdown-right" id="export-menu" role="menu" aria-label="导出选项">
               <li class="dropdown-item" role="menuitem" tabindex="-1" onclick="saveAsMarkdown()">
                 <span class="dropdown-item-name">💾 另存为 Markdown (.md)</span>
@@ -161,7 +161,7 @@
 
           <!-- Settings Dropdown -->
           <div class="dropdown">
-            <button type="button" class="btn" id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-label="设置" onclick="toggleDropdown('settings-menu', event)" title="设置">⚙️<span class="btn-label"> 设置</span> ▾</button>
+            <button type="button" class="btn" id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-label="设置" onclick="toggleDropdown('settings-menu', event)" data-tooltip="命令、扩展与系统设置">⚙️<span class="btn-label"> 设置</span> ▾</button>
             <ul class="dropdown-menu dropdown-right" id="settings-menu" role="menu" aria-label="设置">
               <li class="dropdown-item" role="menuitem" tabindex="-1" onclick="closeAllDropdowns(); showCommandPalette()">
                 <span class="dropdown-item-name">🔍 命令面板</span>
@@ -186,7 +186,7 @@
             </ul>
           </div>
 
-          <button type="button" class="btn btn-icon" onclick="loadFile(true)" aria-label="刷新文档" title="刷新文档 (F5)">🔄</button>
+          <button type="button" class="btn btn-icon" onclick="loadFile(true)" aria-label="刷新文档" data-tooltip="刷新文档" data-shortcut="F5">🔄</button>
         </div>
       </div>
 
@@ -224,7 +224,7 @@
       <div class="sidebar-panel active" id="panel-toc">
         <div class="toc-toolbar">
           <input type="text" class="toc-filter" id="toc-filter-input" placeholder="筛选章节标题..." oninput="filterTOC(this.value)">
-          <button type="button" class="btn btn-compact toc-fold-all-btn" id="toc-fold-all-btn" onclick="toggleAllTOCFold()" title="折叠 / 展开子章节">折叠</button>
+          <button type="button" class="btn btn-compact toc-fold-all-btn" id="toc-fold-all-btn" onclick="toggleAllTOCFold()" data-tooltip="折叠 / 展开子章节">折叠</button>
         </div>
         <ul class="toc-list" id="toc-list"></ul>
       </div>
@@ -240,31 +240,67 @@
     <!-- Split-Pane Live Markdown Editor -->
     <section class="editor-pane" id="editor-pane">
       <div class="editor-header">
-        <div class="editor-tools">
-          <button type="button" class="btn" onclick="applyEditorAction('bold')" title="粗体 (Ctrl+B)"><b>B</b></button>
-          <button type="button" class="btn" onclick="applyEditorAction('italic')" title="斜体 (Ctrl+I)"><i>I</i></button>
-          <button type="button" class="btn" onclick="applyEditorAction('strike')" title="删除线 (Ctrl+Shift+X)"><s>S</s></button>
-          <button type="button" class="btn" onclick="applyEditorAction('inlineCode')" title="行内代码 (Ctrl+`)"><code>`</code></button>
+        <div class="editor-tools" role="toolbar" aria-label="Markdown 语法工具">
+          <button type="button" class="btn" onclick="applyEditorAction('bold')" aria-label="粗体" data-tooltip="粗体" data-shortcut="Ctrl+B"><b>B</b></button>
+          <button type="button" class="btn" onclick="applyEditorAction('italic')" aria-label="斜体" data-tooltip="斜体" data-shortcut="Ctrl+I"><i>I</i></button>
+          <button type="button" class="btn" onclick="applyEditorAction('strike')" aria-label="删除线" data-tooltip="删除线" data-shortcut="Ctrl+Shift+X"><s>S</s></button>
+          <button type="button" class="btn" onclick="applyEditorAction('inlineCode')" aria-label="行内代码" data-tooltip="行内代码" data-shortcut="Ctrl+`"><code>`</code></button>
           <span class="editor-tool-sep" aria-hidden="true"></span>
-          <button type="button" class="btn" onclick="applyEditorAction('h1')" title="一级标题 (Ctrl+1)">H1</button>
-          <button type="button" class="btn" onclick="applyEditorAction('h2')" title="二级标题 (Ctrl+2)">H2</button>
-          <button type="button" class="btn" onclick="applyEditorAction('h3')" title="三级标题 (Ctrl+3)">H3</button>
+          <button type="button" class="btn" onclick="applyEditorAction('h1')" aria-label="一级标题" data-tooltip="一级标题 H1" data-shortcut="Ctrl+1">H1</button>
+          <button type="button" class="btn" onclick="applyEditorAction('h2')" aria-label="二级标题" data-tooltip="二级标题 H2" data-shortcut="Ctrl+2">H2</button>
+          <button type="button" class="btn" onclick="applyEditorAction('h3')" aria-label="三级标题" data-tooltip="三级标题 H3" data-shortcut="Ctrl+3">H3</button>
           <span class="editor-tool-sep" aria-hidden="true"></span>
-          <button type="button" class="btn" onclick="applyEditorAction('ul')" title="无序列表 (Ctrl+Shift+U)">•</button>
-          <button type="button" class="btn" onclick="applyEditorAction('ol')" title="有序列表 (Ctrl+Shift+O)">1.</button>
-          <button type="button" class="btn" onclick="applyEditorAction('task')" title="待办清单 (Ctrl+Shift+T)">☑</button>
-          <button type="button" class="btn" onclick="applyEditorAction('quote')" title="引用块 (Ctrl+Shift+Q)">”</button>
+          <button type="button" class="btn" onclick="applyEditorAction('ul')" aria-label="无序列表" data-tooltip="无序列表" data-shortcut="Ctrl+Shift+U">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="2.7" cy="4" r="1.15" fill="currentColor"/>
+              <circle cx="2.7" cy="8" r="1.15" fill="currentColor"/>
+              <circle cx="2.7" cy="12" r="1.15" fill="currentColor"/>
+              <path d="M5.7 4h8M5.7 8h8M5.7 12h8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" onclick="applyEditorAction('ol')" aria-label="有序列表" data-tooltip="有序列表" data-shortcut="Ctrl+Shift+O">1.</button>
+          <button type="button" class="btn" onclick="applyEditorAction('task')" aria-label="待办清单" data-tooltip="待办清单" data-shortcut="Ctrl+Shift+T">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2.2" width="12" height="11.6" rx="2.2" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M4.8 8.2l2.1 2.1 4.3-4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" onclick="applyEditorAction('quote')" aria-label="引用块" data-tooltip="引用块" data-shortcut="Ctrl+Shift+Q">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 3.2v9.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M5.8 4.6h7.7M5.8 8h6.2M5.8 11.4h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
           <span class="editor-tool-sep" aria-hidden="true"></span>
-          <button type="button" class="btn" onclick="applyEditorAction('link')" title="超链接 (Ctrl+Shift+K，选中文字粘贴链接也可自动转换)">🔗</button>
-          <button type="button" class="btn" onclick="applyEditorAction('image')" title="插入图片">🖼</button>
-          <button type="button" class="btn" onclick="applyEditorAction('codeBlock')" title="代码块 (Ctrl+Shift+C)">&lt;/&gt;</button>
-          <button type="button" class="btn" onclick="applyEditorAction('hr')" title="分割线 (Ctrl+Shift+-)">—</button>
-          <button type="button" class="btn" onclick="applyEditorAction('callout')" title="提示框">💡 标注</button>
-          <button type="button" class="btn" onclick="applyEditorAction('table')" title="插入表格">⊞ 表格</button>
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-primary" onclick="saveCurrentContent()" title="保存修改 (Ctrl+S)">💾 保存 (Ctrl+S)</button>
-          <button type="button" class="btn" onclick="saveAsMarkdown()" title="另存为新 .md 文件">📥 另存为</button>
+          <button type="button" class="btn" onclick="applyEditorAction('link')" aria-label="插入超链接" data-tooltip="插入超链接" data-shortcut="Ctrl+Shift+K" data-tooltip-desc="选中文字直接粘贴 URL 也可自动转换">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M6.6 9.4a3.2 3.2 0 0 0 4.5.1l2-2a3.2 3.2 0 0 0-4.5-4.5L7.4 4.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+              <path d="M9.4 6.6a3.2 3.2 0 0 0-4.5-.1l-2 2a3.2 3.2 0 0 0 4.5 4.5l1.2-1.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" onclick="applyEditorAction('image')" aria-label="插入图片" data-tooltip="插入图片">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2.6" width="12" height="10.8" rx="1.8" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="5.6" cy="5.8" r="1.1" fill="currentColor"/>
+              <path d="M2.6 11.6l3.4-3.3 2.6 2.5 2-2 2.8 2.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" onclick="applyEditorAction('codeBlock')" aria-label="代码块" data-tooltip="代码块" data-shortcut="Ctrl+Shift+C">&lt;/&gt;</button>
+          <button type="button" class="btn" onclick="applyEditorAction('hr')" aria-label="分割线" data-tooltip="分割线" data-shortcut="Ctrl+Shift+-">—</button>
+          <button type="button" class="btn btn-labeled" onclick="applyEditorAction('callout')" aria-label="插入提示框" data-tooltip="插入提示框" data-tooltip-desc="支持 NOTE / TIP / WARNING 标注语法">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2a4 4 0 0 0-2.5 7.1c.5.4.8.9.9 1.5h3.2c.1-.6.4-1.1.9-1.5A4 4 0 0 0 8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M6.4 13h3.2M6.9 14.4h2.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span class="editor-btn-label">标注</span>
+          </button>
+          <button type="button" class="btn btn-labeled" onclick="applyEditorAction('table')" aria-label="插入表格" data-tooltip="插入表格">
+            <svg class="editor-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="1.6" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M2 6.2h12M2 9.8h12M6.2 2.5v11M10 2.5v11" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+            <span class="editor-btn-label">表格</span>
+          </button>
         </div>
       </div>
       <textarea class="editor-textarea" id="editor-textarea" placeholder="在这里输入内容，右侧实时预览..." oninput="handleEditorInput()"></textarea>
@@ -273,10 +309,13 @@
     <!-- Main Content Area -->
     <main class="content-area" id="content-area">
       <div class="preview-header" id="preview-header">
-        <span class="preview-header-title">👁️ 实时预览</span>
+        <span class="preview-header-title">👁️<span class="preview-title-text"> 实时预览</span></span>
         <div class="preview-header-actions">
-          <button type="button" class="btn btn-compact active" id="sync-scroll-btn" aria-pressed="true" onclick="toggleScrollSync()" title="开启 / 关闭左右同步滚动">🔗 同步滚动</button>
-          <button type="button" class="btn btn-compact" onclick="toggleEditor()" title="关闭编辑分屏 (Ctrl+E)">✕ 关闭预览分屏</button>
+          <button type="button" class="btn btn-compact btn-primary" onclick="saveCurrentContent()" aria-label="保存修改" data-tooltip="保存修改" data-shortcut="Ctrl+S">💾<span class="preview-btn-label"> 保存</span></button>
+          <button type="button" class="btn btn-compact" onclick="saveAsMarkdown()" aria-label="另存为新文件" data-tooltip="另存为新的 Markdown 文件">📥<span class="preview-btn-label preview-btn-secondary-label"> 另存为</span></button>
+          <span class="editor-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="btn btn-compact active" id="sync-scroll-btn" aria-pressed="true" aria-label="同步滚动" onclick="toggleScrollSync()" data-tooltip="开启 / 关闭左右同步滚动">🔗<span class="preview-btn-label preview-btn-secondary-label"> 同步滚动</span></button>
+          <button type="button" class="btn btn-compact" onclick="toggleEditor()" aria-label="关闭预览分屏" data-tooltip="关闭编辑分屏" data-shortcut="Ctrl+E">✕<span class="preview-btn-label preview-btn-secondary-label"> 关闭分屏</span></button>
         </div>
       </div>
       <article class="markdown-body" id="content"></article>
@@ -377,7 +416,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.4.8</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.4.9</code></span>
       </div>
 
       <div class="ota-form-stack">
@@ -494,6 +533,7 @@
   <div id="ctx-menu" class="ctx-menu" popover="auto">
     <div id="ctx-menu-list" class="ctx-menu-list" focusgroup="menu nomemory" aria-label="快捷菜单"></div>
   </div>
+  <div id="app-tooltip" class="app-tooltip" popover="hint" role="tooltip"></div>
 
   <!-- Accessible Live Status Region & Toast Container -->
   <p role="status" id="a11y-status" class="sr-only"></p>

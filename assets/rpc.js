@@ -462,3 +462,26 @@ function clampMenuPosition(x, y, menuW, menuH, vw, vh, margin = 8) {
 
   return { left: Math.round(left), top: Math.round(top) };
 }
+
+function calcTooltipPosition(triggerRect, tipW, tipH, vw, vh, gap = 8) {
+  const cx = triggerRect.left + triggerRect.width / 2;
+  const maxLeft = Math.max(8, vw - tipW - 8);
+  const left = Math.max(8, Math.min(maxLeft, cx - tipW / 2));
+  const arrowX = Math.max(12, Math.min(tipW - 12, cx - left));
+
+  let placement = "bottom";
+  let top = triggerRect.bottom + gap;
+  if (top + tipH + 8 > vh && triggerRect.top - gap - tipH >= 8) {
+    placement = "top";
+    top = triggerRect.top - tipH - gap;
+  } else {
+    top = Math.max(8, Math.min(Math.max(8, vh - tipH - 8), top));
+  }
+
+  return {
+    left: Math.round(left),
+    top: Math.round(top),
+    placement,
+    arrowX: Math.round(arrowX)
+  };
+}

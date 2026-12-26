@@ -389,6 +389,44 @@
   padding: 6px;
   list-style: none;
   transform-origin: top left;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  --gmr-sb-a: 0;
+  transition: --gmr-sb-a 320ms ease;
+}
+.dropdown-menu.sb-visible {
+  --gmr-sb-a: 1;
+  transition: --gmr-sb-a 140ms ease;
+}
+@property --gmr-sb-a {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Slim inset scrollbar: no arrow buttons, track kept clear of the 14px rounded corners */
+.dropdown-menu::-webkit-scrollbar {
+  width: 8px;
+}
+.dropdown-menu::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 12px 2px 12px 0;
+  border-radius: 999px;
+}
+.dropdown-menu::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--scrollbar-thumb) calc(var(--gmr-sb-a) * 72%), transparent);
+  border: none;
+  border-radius: 999px;
+}
+.dropdown-menu.sb-visible::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--scrollbar-thumb) calc(var(--gmr-sb-a) * 100%), transparent);
+}
+.dropdown-menu::-webkit-scrollbar-button,
+.dropdown-menu::-webkit-scrollbar-corner {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
 }
 
 .dropdown-menu.dropdown-right {

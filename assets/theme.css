@@ -496,7 +496,6 @@ html {
 .content-area,
 .toc-list,
 .file-list,
-.dropdown-menu,
 .editor-textarea,
 .markdown-body pre {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -507,7 +506,6 @@ html {
   .content-area::-webkit-scrollbar,
   .toc-list::-webkit-scrollbar,
   .file-list::-webkit-scrollbar,
-  .dropdown-menu::-webkit-scrollbar,
   .editor-textarea::-webkit-scrollbar,
   .markdown-body pre::-webkit-scrollbar {
     width: 11px;
@@ -516,7 +514,6 @@ html {
   .content-area::-webkit-scrollbar-track,
   .toc-list::-webkit-scrollbar-track,
   .file-list::-webkit-scrollbar-track,
-  .dropdown-menu::-webkit-scrollbar-track,
   .editor-textarea::-webkit-scrollbar-track,
   .markdown-body pre::-webkit-scrollbar-track {
     background: var(--scrollbar-track);
@@ -524,7 +521,6 @@ html {
   .content-area::-webkit-scrollbar-thumb,
   .toc-list::-webkit-scrollbar-thumb,
   .file-list::-webkit-scrollbar-thumb,
-  .dropdown-menu::-webkit-scrollbar-thumb,
   .editor-textarea::-webkit-scrollbar-thumb,
   .markdown-body pre::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);

@@ -66,11 +66,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     }).catch(() => {});
   }
 
+  // Close dropdowns on press outside .dropdown (capture phase): titlebar drag calls
+  // preventDefault + WM_NCLBUTTONDOWN synchronously on mousedown, swallowing the click.
+  window.addEventListener("pointerdown", (e) => {
+    const el = e.target instanceof Element ? e.target : (e.target && e.target.parentElement);
+    if (!el || !el.closest(".dropdown")) {
+      closeAllDropdowns();
+    }
+  }, true);
+
   window.addEventListener("click", (e) => {
-    if (!e.target.closest(".dropdown")) {
+    const el = e.target instanceof Element ? e.target : (e.target && e.target.parentElement);
+    if (!el || !el.closest(".dropdown")) {
       closeAllDropdowns();
     }
   });
+
+  if (typeof initDropdownScrollbarFade === "function") {
+    initDropdownScrollbarFade();
+  }
 });
 
 // Frameless Custom In-App Window Controls & Native Drag/Resize Bridge

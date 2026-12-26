@@ -1,126 +1,125 @@
 # Go Markdown Reader
 
-一个住在 Windows 上的本地 Markdown 阅读器，顺手也能当你的第二编辑器用。
+**English** | [简体中文](README.zh-CN.md)
 
-双击 `.md` 能看；把 Word、Excel、PPT、EPUB、网页、CSV 直接拖进来，也能看。文件不联网、不传云、不驻留后台扫盘，整个程序就一个十来 MB 的 `.exe`（Go + 原生 WebView2），断网照样跑得欢。
+A fast, offline-first Markdown reader for Windows that also works as a capable second editor.
+
+Double-click a `.md` file to read it, or drop in Word, Excel, PowerPoint, EPUB, HTML, or CSV files. Everything stays local — no cloud uploads, no background disk scanning, and no internet connection required. The entire app is a single ~14 MB `.exe` (Go + native WebView2).
 
 ![Go Markdown Reader](docs/screenshot.png)
 
-## 为什么值得一试
+## Why Try It
 
-### 1. 顺手，不止于“能打开”
-- **啥格式都敢往里拖**：`.md`、`.docx`、`.xlsx`、`.pptx`、`.epub`、`.html`、`.csv`、`.tsv`、`.json` 和常见源码文件，拖进来直接变成干净的阅读视图；表格能按列排序，也能一键复制回 Excel。
-- **老编码不乱码**：GB2312 / GBK / GB18030、UTF-16 LE/BE、UTF-8（含 BOM）都认得。保存时按原编码写回，需要换编码也能另存；状态栏把当前编码、换行符、字数和预计阅读时间摆得明明白白。
-- **改起来不别扭**：分屏实时预览、左右/上下分屏随意切、软换行、Tab 宽度、代码行号都有。`Ctrl+Shift+F` 一键整理中英文混排；正文里直接 Ctrl+V 粘贴截图，图片会自动存到同级 `assets/` 并按内容去重，连引用都帮你写好。
-- **怕改坏？有后悔药**：每次保存自动留一份本地历史快照（最多 30 份，没改动不重复存）。点预览右上角的「🕘 历史」，翻回旧版本一键恢复到编辑器。
-- **想专注写点东西**：打字机模式让光标一直在屏幕中间，专注段落会把其他章节淡淡隐去；走神了还能点「朗读」让它念给你听。
-- **打开文件夹就是工作区**：侧栏切到「文件树」，整棵目录随点随展开（自动跳过 `.git`、`node_modules` 和隐藏目录），不用先把文件一个个翻出来。
-- **标签随你摆弄**：常用标签右键固定（清理标签时雷打不动）、按住拖拽换顺序、鼠标中键点一下关掉；关软件再打开，标签、草稿和分屏状态原样回来。
-- **冷启动不闪白、出字快**：主窗口固定复用同一个 WebView2 配置目录，着色器缓存和 V8 代码缓存跨重启一直留着；原生窗口底色、WebView2 底色和启动屏在你旧皮肤的颜色上同步开场，不存在“先白一下再变色”。主题、侧栏和文档读取并发拉取，恢复上次会话时命中当前文档直接复用结果，不再白白解析两遍。
-- **想替掉记事本也行**：支持文件关联、右键菜单，甚至一键接管 Windows 记事本（也能一键还回去）。放到 U 盘里的话，在 exe 旁边丢一个空的 `portable.flag` 文件，所有数据就都跟着 exe 走，不写 C 盘。
+### 1. Practical, Not Just "It Opens"
+- **Open almost anything**: `.md`, `.docx`, `.xlsx`, `.pptx`, `.epub`, `.html`, `.csv`, `.tsv`, `.json`, and common source files all render into a clean reading view. Tables can be sorted by column and copied straight back into Excel.
+- **No mojibake with legacy encodings**: GB2312 / GBK / GB18030, UTF-16 LE/BE, and UTF-8 (with or without BOM) are detected automatically. Saving preserves the original encoding and line endings (or you can Save As a different encoding); the status bar shows encoding, line endings, word count, and estimated reading time.
+- **A comfortable editor too**: Live split preview (side-by-side or stacked), word wrap, configurable Tab width, and line numbers. `Ctrl+Shift+F` tidies mixed CJK/English typography in one click. Paste screenshots directly with `Ctrl+V` — images are saved into a sibling `assets/` folder, deduplicated by content, and linked automatically.
+- **Undo by snapshots**: Every save keeps a local history snapshot (up to 30, skipping no-op saves). Click **🕘 History** in the preview header to restore any previous version back into the editor.
+- **Focus writing**: Typewriter mode keeps the caret centered, focus-paragraph mode dims other sections, and built-in text-to-speech can read the document aloud.
+- **Open a folder as a workspace**: Switch the sidebar to the file tree to browse directories on demand (skipping `.git`, `node_modules`, and hidden folders).
+- **Flexible tabs**: Right-click to pin tabs (protected from cleanup), drag to reorder, middle-click to close. Reopening the app restores your tabs, drafts, and split layout.
+- **Clean, fast cold start**: The main window reuses a persistent WebView2 profile so shader and V8 code caches survive restarts. The native window background, WebView2 default background, and splash screen all start in your current theme color — zero white flash. Preferences, session, and document loads run concurrently, and restoring a session reuses the preloaded document instead of parsing it twice.
+- **Can even replace Notepad**: Built-in file associations, context menu integration, and optional one-click Windows Notepad takeover (reversible). For USB drives, drop an empty `portable.flag` next to the `.exe` and all data stays beside the binary — nothing written to the system drive.
 
-### 2. 好看这件事，我们认真做了
-这次给界面动了一次“动效手术”。想法很简单：**平时安安静静，你碰它的时候才活过来。**
+### 2. Thoughtful Motion & Polish
+The interface is designed to be **quiet at rest, and come alive when you touch it**.
 
-#### 液态标签 + 灵动岛
-标签不再只是换一个底色框。切换标签时，一颗蓝色液滴会先从新标签的位置冲过去，原来的标签里还挂着一颗圆水珠——停一瞬，拉出一条细细的液态桥，再追上去“吧嗒”融进新胶囊。
+#### Liquid Tabs + Dynamic Island
+Switching tabs isn't just a background-color swap. A liquid droplet glides from the active tab to the new one, bridging across before merging into a capsule. Notifications live in a frosted-glass island at the top: a green check on save, a blue spinner while busy, and a red cross on errors, retracting after a couple of seconds.
 
-上面的提示也不再弹个黄条挡视线，而是收进了一颗毛玻璃灵动岛：存好了亮绿勾、正在忙活转蓝圈、出错了变红叉，停两秒自己悄悄缩回去。
+![Liquid tabs and Dynamic Island](docs/screenshots/ui-liquid-island.png)
 
-![液态融合标签与灵动岛](docs/screenshots/ui-liquid-island.png)
+#### Particle Dissolve + Save Sparkles
+Closing a tab dissolves it into pixel dust. Saving pops a small burst of sparkles from the save button — a tiny confirmation that the file is safely on disk. Canvas particles only animate while in flight and stop immediately when done or backgrounded.
 
-#### 粒子消散 + 保存星火
-关掉一个标签，它会碎成一撮像素尘埃散掉，不留痕迹。保存成功时，保存按钮上会蹦出一小撮星火——文件是真的落盘了，顺便给你一点正反馈。
+![Tab particle dissolve and save sparkles](docs/screenshots/ui-particle-sparkle.png)
 
-这些粒子只在飞着的时候动一下画布，飞完立刻收工，页面切到后台也会自动清干净。
+#### Mirror Ripple Theme Switching
+Changing themes ripples outward from the exact point you clicked, edged with an aurora ring while the old palette blurs softly away outside the circle.
 
-![标签粒子消散与保存星火](docs/screenshots/ui-particle-sparkle.png)
+![Mirror theme transition](docs/screenshots/ui-mirror-theme.png)
 
-#### 镜像主题切换
-换皮肤像照一面会翻面的镜子：以你鼠标点的那个位置为圆心，新皮肤一圈一圈推开，切口外沿挂着一圈紫蓝色的极光；旧皮肤在圈外轻微虚化退场。
+#### Staggered Menus, Split Glow Track & Jelly Feedback
+Dropdown items deal out like a deck of cards, and theme swatches tilt subtly under the pointer. In split view, the flowing light lives in a continuous center divider track that lights up on hover or drag, while focusing the editor draws a clean closed inner border. Toolbar buttons sit in tidy 28×28 squares with a soft jelly-bounce press.
 
-![镜像主题切换](docs/screenshots/ui-mirror-theme.png)
+![Layered cards and theme menu](docs/screenshots/ui-layered-theme-cards.png)
 
-#### 层叠卡片 + 分屏流光中缝 + 果冻回弹
-点开菜单，选项像一沓牌一张张发出来；鼠标扫过色卡，它会顺着指针微微翘起一点角度。分屏编辑器的外沿不再画一圈断断续续的大方框，流光收进了左右分屏中缝那条从头到尾完整的细轨里，悬停或拖动时才有极光顺着中缝流淌；点进编辑器写字时，整片面板只亮起一圈干净的闭合细边。工具按钮统一收成 28×28 的整齐小方格，按下去还会像咬了一口果冻那样轻轻回弹。
+> **Prefer things calm?** When Windows or the browser enables **Reduce Motion** (`prefers-reduced-motion`), all translations, particles, and rotations switch off or fall back to quiet fades. There are no background polling timers either.
 
-![层叠卡片与皮肤菜单](docs/screenshots/ui-layered-theme-cards.png)
+### 3. Themes & Rendering Underneath
+- **Six reading themes**: ☀️ Light, 📜 Sepia, 🌲 Forest, 🌙 Dark, 🌌 Nord, plus automatic follow-Windows light/dark mode. Syntax highlighting, blockquotes, and scrollbars adapt to each theme.
+- **Complete Markdown**: GFM tables, task lists, footnotes, YAML frontmatter, GitHub-style alerts, emoji shortcodes, and a searchable, collapsible TOC outline.
+- **On-demand math & diagrams**: Keep the main binary lean. Install `KaTeX` math and `Mermaid` diagrams with one click from the Add-ons panel (SHA-256 verified); once installed, they work offline.
+- **Search that finds it**: In-document search with match case, whole word, and regex, plus cross-file search in the current folder (depth-limited to 3 levels, skipping dependency directories).
+- **Clean export & print**: Export standalone offline `.html`, copy plain text or source, zoom images in a lightbox, and print / save to A4 PDF without slicing tables in half.
+- **Built-in updates**: GitHub Releases OTA update checks with SHA-256 verification and self-replacement restart — one click to upgrade.
 
-> **不爱花哨？它听系统的。** 只要 Windows 或浏览器里开了「减弱动态效果」（`prefers-reduced-motion`），上面这些位移、粒子和旋转全部自动关掉或退成安静切换。平时也不设任何后台轮询计时器。
+## Keyboard Shortcuts
 
-### 3. 皮肤与渲染底子
-- **六套阅读皮肤**：☀️ 浅色、📜 羊皮纸、🌲 护眼绿、🌙 深色、🌌 暗夜蓝灰（Nord）和跟随 Windows 系统深浅色自动换。代码高亮、引用块、滚动条跟着皮肤一起变。
-- **Markdown 该有的都有**：GFM 表格、任务列表、脚注、YAML Frontmatter、GitHub 风格 Alert 提示框、Emoji 短代码、TOC 大纲树（支持搜索与折叠）。
-- **公式和图表按需装**：主程序保持苗条；`KaTeX` 公式和 `Mermaid` 流程图在「扩展」面板点一下装好（强制 SHA-256 校验），装完断网也能用。
-- **搜得到才找得回**：页内查找支持大小写敏感、全词和正则，还能跨文件搜当前目录下的文本（限深 3 层、自动跳过依赖目录）。
-- **输出不将就**：导出离线单文件 `.html`、复制纯文本/源码、图片灯箱缩放，以及不会把表格切两半的 A4 打印 / 导出 PDF。
-- **更新自己来**：内置 GitHub Releases 检查更新、SHA-256 校验和自替换重启，点一下就能升级。
-
-## 常用快捷键
-
-| 快捷键 | 功能 | 快捷键 | 功能 |
+| Shortcut | Action | Shortcut | Action |
 | :--- | :--- | :--- | :--- |
-| `Ctrl + O` | 打开本地文档 | `Ctrl + B` | 展开 / 收起侧边栏 |
-| `Ctrl + N` | 新建空白标签 | `Ctrl + W` | 关闭当前标签（碎成粒子那个） |
-| `Ctrl + E` | 阅读 / 分屏 / 纯编辑三态切换 | `Ctrl + S` | 保存（看星火） |
-| `Ctrl + Shift + F` | 一键自动排版 | `Ctrl + F` | 页内搜索（`Enter` / `Shift+Enter` 跳转） |
-| `Ctrl + H` | 源码查找与替换（编辑时） | `Ctrl + P` | A4 打印 / 另存为 PDF |
-| `Ctrl + +` / `-` / `0` | 放大 / 缩小 / 重置字号 | `F5` / `Ctrl + R` | 重新加载文档 |
-| `Esc` | 关闭搜索栏、菜单或弹窗 | `F11` | 进入 / 退出专注阅读模式 |
+| `Ctrl + O` | Open local document | `Ctrl + B` | Toggle sidebar |
+| `Ctrl + N` | New blank tab | `Ctrl + W` | Close current tab (particle burst) |
+| `Ctrl + E` | Cycle Read / Split / Edit layout | `Ctrl + S` | Save |
+| `Ctrl + Shift + F` | Auto-format document | `Ctrl + F` | In-page find (`Enter` / `Shift+Enter` to jump) |
+| `Ctrl + H` | Find & replace (in editor) | `Ctrl + P` | A4 print / Save as PDF |
+| `Ctrl + +` / `-` / `0` | Zoom in / out / reset font size | `F5` / `Ctrl + R` | Reload document |
+| `Esc` | Close search, menus, or dialogs | `F11` | Toggle distraction-free reading mode |
 
-## 命令行参数
+## Command-Line Arguments
 
 ```powershell
-go-md-reader.exe [文件] [--new-window] [--edit] [--new] [--goto 行[:列]] [--find 关键词] [--zoom 1.2]
+go-md-reader.exe [file] [--new-window] [--edit] [--new] [--goto line[:col]] [--find keyword] [--zoom 1.2]
 ```
 
-| 参数 | 说明 |
+| Flag | Description |
 | :--- | :--- |
-| `--new-window` | 强制开新窗口，不唤醒已经在跑的实例 |
-| `--edit` | 打开后直接进编辑模式 |
-| `--new` | 文件放进新标签页 |
-| `--goto 12:3` / `--line 12` | 跳到指定行（可带列号） |
-| `--find 关键词` | 启动后自动搜这个词 |
-| `--zoom 1.2` | 初始缩放比例（0.5–3.0） |
-| `--notepad-proxy` | 记事本接管入口（注册表调用，自动剥掉 `notepad.exe` 参数） |
+| `--new-window` | Force a new window instead of activating the running instance |
+| `--edit` | Open directly in edit mode |
+| `--new` | Open the file in a new tab |
+| `--goto 12:3` / `--line 12` | Jump to a specific line (optional column) |
+| `--find keyword` | Search for a keyword right after launch |
+| `--zoom 1.2` | Initial zoom factor (0.5–3.0) |
+| `--notepad-proxy` | Notepad replacement entry point (invoked by registry; strips `notepad.exe` arguments) |
 
-## 它是怎么搭起来的
+## Architecture
 
-前端就是原生 HTML/CSS/JS，不背框架包袱，跑在系统自带的 WebView2 里；后端是 Go，负责解析文档、监听文件变更和跟 Windows 打交道。两边通过带 Token 校验的本地服务与 IPC 通信。
+The frontend is plain HTML/CSS/JS running inside the system's built-in WebView2 (no heavy framework runtime). The Go backend handles document parsing, file change watching, and Windows integration. They communicate over WebView2 IPC and a local HTTP resource server protected by a per-session token.
 
 ```mermaid
 flowchart LR
     MAIN["main.go"] --> UI["WebView2 UI"]
-    MAIN --> TRAY["Win32 系统托盘"]
-    UI <-->|"WebView2 IPC + Token 鉴权资源服务"| SRV["server/ 本地服务"]
-    SRV --> WATCH["Win32 目录变更监听"]
+    MAIN --> TRAY["Win32 System Tray"]
+    UI <-->|"WebView2 IPC + token-authenticated asset server"| SRV["server/ local HTTP server"]
+    SRV --> WATCH["Win32 directory change watcher"]
     SRV --> PARSER["parser/ Markdown & Chroma"]
     SRV --> CONV["converter/ Office · EPUB · HTML · GB18030"]
-    SRV --> ADDONS["addons/ 扩展包管理器"]
-    SRV --> UPD["updater/ GitHub OTA 更新"]
-    SRV --> ASSOC["assoc/ 注册表关联 & 记事本接管"]
-    SRV --> DLG["dialog/ Win32 文件对话框"]
+    SRV --> ADDONS["addons/ add-on manager"]
+    SRV --> UPD["updater/ GitHub OTA updates"]
+    SRV --> ASSOC["assoc/ registry associations & Notepad proxy"]
+    SRV --> DLG["dialog/ Win32 file dialogs"]
 ```
 
-## 下载与从源码构建
+## Download & Build from Source
 
-- **直接用**：去 [GitHub Releases](https://github.com/llw2011/go-md-reader/releases) 下载免安装单文件 `go-md-reader.exe` 或图形化安装包 `GoMarkdownReader-Setup.exe`。已经装过的在应用里就能检查 OTA 更新。
-- **自己编译**（Windows，`Go 1.26+`，前端单测需要 Node.js）：
+- **Just use it**: Download the portable single-file `go-md-reader.exe` or the graphical installer `GoMarkdownReader-Setup.exe` from [GitHub Releases](https://github.com/llw2011/go-md-reader/releases). Once installed, you can update over the air from inside the app.
+- **Build yourself** (Windows, **Go 1.26+**, and Node.js for frontend unit tests):
 
 ```powershell
-# 干净检出先跑一次 build.ps1 生成图标资源与安装包载荷；
-# 只想跑测试的话，手动 go run ./cmd/genicon 并给 cmd/installer/payload 放个占位 exe 也行
+# On a clean checkout, run build.ps1 once to generate icon assets and installer payload;
+# to only run tests, you can run `go run ./cmd/genicon` manually and drop a placeholder exe
+# into cmd/installer/payload.
 go vet ./...
 go test -count=1 ./...
 
-# 前端纯函数单元测试
+# Frontend pure-function unit tests
 node --test ./frontend_test/*.test.mjs
 
-# 编译主程序与图形化安装包
+# Build main executable and graphical installer
 .\build.ps1
 ```
 
-## 开源协议与致谢
+## License & Acknowledgments
 
-- 基于 [Apache-2.0](LICENSE) 开源。
-- 用到的 MIT 组件清单见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
+- Released under the [Apache-2.0](LICENSE) license.
+- MIT-licensed third-party components are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

@@ -1534,8 +1534,36 @@ function toggleDropdown(menuId, e) {
 }
 
 function closeAllDropdowns() {
-  document.querySelectorAll(".dropdown-menu").forEach(m => m.classList.remove("show"));
+  document.querySelectorAll(".dropdown-menu").forEach(m => {
+    m.classList.remove("show", "sb-visible");
+  });
   document.querySelectorAll('[aria-haspopup]').forEach(b => b.setAttribute("aria-expanded", "false"));
+}
+
+// Fade scrollbar thumb in on pointer activity / scrolling, out when idle or pointer leaves.
+// Layout gutter stays fixed at 8px (transparent track/thumb when idle), so no layout shift occurs.
+function initDropdownScrollbarFade() {
+  const IDLE_MS = 1100;
+  document.querySelectorAll(".dropdown-menu").forEach((menu) => {
+    let idleTimer = null;
+    const hide = () => {
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      menu.classList.remove("sb-visible");
+    };
+    const showTemporarily = (e) => {
+      if (e && e.type === "pointermove" && e.pointerType === "touch") return;
+      menu.classList.add("sb-visible");
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(hide, IDLE_MS);
+    };
+    menu.addEventListener("pointerenter", showTemporarily);
+    menu.addEventListener("pointermove", showTemporarily);
+    menu.addEventListener("pointerleave", hide);
+    menu.addEventListener("scroll", showTemporarily, { passive: true });
+  });
 }
 
 function addRecentFile(name, path) {

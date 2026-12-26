@@ -18,6 +18,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Prepare generated resources
+        shell: pwsh
+        run: |
+          go run ./cmd/genicon
+          New-Item -ItemType Directory -Force -Path cmd/installer/payload | Out-Null
+          Set-Content -Path cmd/installer/payload/go-md-reader.exe -Value "placeholder" -Encoding ascii
+          Copy-Item sample.md cmd/installer/payload/sample.md -Force
+
       - name: Go vet and unit tests
         shell: pwsh
         run: |

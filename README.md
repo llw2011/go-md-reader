@@ -78,7 +78,8 @@ flowchart LR
 - **源码构建与测试**（Windows, `Go 1.26+`, Node.js 用于前端单测）：
 
 ```powershell
-# 静态检查与全部 Go 单元测试
+# 静态检查与全部 Go 单元测试（干净检出先执行 .\build.ps1 生成图标资源与安装包载荷，
+# 或手动运行 go run ./cmd/genicon 并创建 cmd/installer/payload 下的占位文件）
 go vet ./...
 go test -count=1 ./...
 

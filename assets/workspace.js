@@ -498,7 +498,7 @@ function buildReleaseGuideMarkdown(ver) {
 
 async function openReleaseGuideTab() {
   closeAllDropdowns();
-  let ver = "v2.7.0";
+  let ver = "v2.7.1";
   try {
     const cfg = await rpcCall("ota.config.get");
     if (cfg && cfg.currentVersion) ver = cfg.currentVersion;
@@ -525,7 +525,8 @@ async function maybeShowReleaseGuide(opts = {}) {
     const lastVer = uiPrefsCache.lastRunVersion || "";
     uiPrefsCache.lastRunVersion = ver;
     persistUIPrefs({ lastRunVersion: ver });
-    const hasQuery = !!(window.location && window.location.search && window.location.search.length > 1);
+    const sp = new URLSearchParams(window.location ? window.location.search : "");
+    const hasQuery = ["new", "edit", "goto", "find", "zoom"].some(k => sp.has(k));
     const currentHasRealDoc = !!(currentDocData && currentDocData.hasFile && !(currentDocData.isMemory && /^✨/.test(currentDocData.filename || "")));
     if (opts.restored || hasQuery || currentHasRealDoc) return;
     if (!lastVer || lastVer !== ver) {

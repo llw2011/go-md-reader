@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -16,7 +17,14 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const singleInstanceMutexName = `Local\GoMarkdownReader_SingleInstance_v1`
+// GMR_INSTANCE_TAG lets developers run isolated instances side by side for testing
+// without touching a running installed app; unset in normal launches.
+func singleInstanceMutexName() string {
+	if tag := strings.TrimSpace(os.Getenv("GMR_INSTANCE_TAG")); tag != "" {
+		return `Local\GoMarkdownReader_SingleInstance_v1_` + tag
+	}
+	return `Local\GoMarkdownReader_SingleInstance_v1`
+}
 
 // singleInstanceReadyEvent is signaled by the primary instance once instance.json is written,
 // letting secondary launches wake the primary without polling the record file.
@@ -88,7 +96,7 @@ func waitForInstanceReady(timeout time.Duration) bool {
 // Returns (handle, true) if this process is the primary instance, or (handle, false) if
 // another primary instance already holds it.
 func acquireSingleInstanceMutex() (windows.Handle, bool) {
-	return acquireNamedMutex(singleInstanceMutexName)
+	return acquireNamedMutex(singleInstanceMutexName())
 }
 
 func acquireNamedMutex(name string) (windows.Handle, bool) {

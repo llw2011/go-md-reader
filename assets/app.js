@@ -1,40 +1,55 @@
 document.addEventListener("DOMContentLoaded", async () => {
-  await initReadingPrefs();
-  initWindowChrome();
-  initDataEventDelegation();
-  if (window.__gmrMotion) window.__gmrMotion.init();
-  initDragDrop();
-  initShortcuts();
-  initToolbarKeyboard();
-  initScrollProgress();
-  initBackToTop();
-  initLightboxWheel();
-  initDelegatedLists();
-  initSidebarResizer();
-  initEditorScrollSync();
-  if (typeof initEditorEnhancements === "function") initEditorEnhancements();
-  if (typeof initEditorSplitter === "function") initEditorSplitter();
-  if (typeof applyEditorLayout === "function") applyEditorLayout();
-  if (typeof initWorkspaceTree === "function") initWorkspaceTree();
-  if (typeof applyEditorPreferences === "function") applyEditorPreferences();
-  if (typeof initEditorSelectionTracking === "function") initEditorSelectionTracking();
-  if (typeof initContextMenu === "function") initContextMenu();
-  if (typeof initTooltips === "function") initTooltips();
+  // Fire prefs and session reads together so they overlap on disk/IPC instead of queueing.
+  const prefsPreload = (typeof rpcCall === "function") ? rpcCall("prefs.get").catch(() => null) : null;
+  const sessionPreload = (typeof rpcCall === "function") ? rpcCall("session.load").catch(() => null) : null;
+  const docPreload = (typeof rpcCall === "function") ? rpcCall("doc.get").catch(() => null) : null;
   let restored = false;
-  if (typeof restoreSession === "function") {
-    try {
-      restored = await restoreSession();
-    } catch (e) {
-      restored = false;
+  try {
+    await initReadingPrefs(prefsPreload);
+    initWindowChrome();
+    initDataEventDelegation();
+    if (window.__gmrMotion) window.__gmrMotion.init();
+    initDragDrop();
+    initShortcuts();
+    initToolbarKeyboard();
+    initScrollProgress();
+    initBackToTop();
+    initLightboxWheel();
+    initDelegatedLists();
+    initSidebarResizer();
+    initEditorScrollSync();
+    if (typeof initEditorEnhancements === "function") initEditorEnhancements();
+    if (typeof initEditorSplitter === "function") initEditorSplitter();
+    if (typeof applyEditorLayout === "function") applyEditorLayout();
+    if (typeof initWorkspaceTree === "function") initWorkspaceTree();
+    if (typeof applyEditorPreferences === "function") applyEditorPreferences();
+    if (typeof initEditorSelectionTracking === "function") initEditorSelectionTracking();
+    if (typeof initContextMenu === "function") initContextMenu();
+    if (typeof initTooltips === "function") initTooltips();
+    if (typeof restoreSession === "function") {
+      try {
+        restored = await restoreSession(sessionPreload, docPreload);
+      } catch (e) {
+        restored = false;
+      }
     }
-  }
-  if (!restored) {
-    await loadFile();
-  }
-  if (typeof applyLaunchParams === "function") {
-    try {
-      await applyLaunchParams();
-    } catch (e) {}
+    if (!restored) {
+      await loadFile(false, await docPreload);
+    }
+    if (typeof applyLaunchParams === "function") {
+      try {
+        await applyLaunchParams();
+      } catch (e) {}
+    }
+  } catch (e) {
+  } finally {
+    // Remove boot splash & re-enable animations only after first document render settled,
+    // so startup never flashes raw unstyled frames or replays fold/fade animations.
+    if (typeof window !== "undefined" && typeof window.finishBootSplash === "function") {
+      window.finishBootSplash();
+    } else if (typeof finishBootSplash === "function") {
+      finishBootSplash();
+    }
   }
   if (typeof maybeShowReleaseGuide === "function") {
     try {

@@ -5,6 +5,55 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>Go Markdown Reader</title>
+  <script src="assets/boot.js"></script>
+  <style id="boot-critical">
+    /* Synchronous theme surface before external CSS arrives: never paint a white frame. */
+    html { --boot-bg: #ffffff; --boot-fg: #1c1917; }
+    html[data-theme="sepia"] { --boot-bg: #fbf7ee; --boot-fg: #3b2f23; }
+    html[data-theme="forest"] { --boot-bg: #f2f8f4; --boot-fg: #193022; }
+    html[data-theme="dark"] { --boot-bg: #111214; --boot-fg: #f3f4f6; }
+    html[data-theme="nord"] { --boot-bg: #242933; --boot-fg: #eceff4; }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="system"] { --boot-bg: #111214; --boot-fg: #f3f4f6; }
+    }
+    html, body { background: var(--boot-bg); color: var(--boot-fg); }
+    html.booting *, html.booting *::before, html.booting *::after {
+      animation-duration: 0s !important;
+      animation-delay: 0s !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
+    }
+    html.boot-sb-hidden .sidebar {
+      margin-left: calc(-1 * var(--sidebar-width, 292px)) !important;
+    }
+    .boot-splash {
+      position: fixed; inset: 0; z-index: 99999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+      background: var(--boot-bg); color: var(--boot-fg);
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+    .boot-splash-badge {
+      width: 54px; height: 54px; border-radius: 16px;
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      box-shadow: 0 16px 36px -12px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255,255,255,0.35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .boot-splash-name { font-size: 14px; font-weight: 650; letter-spacing: 0.05em; opacity: 0.88; }
+    .boot-splash-bar {
+      width: 124px; height: 3px; border-radius: 999px; overflow: hidden;
+      background: rgba(128, 128, 128, 0.18); position: relative;
+    }
+    .boot-splash-bar::after {
+      content: ""; position: absolute; inset: 0; width: 46%; border-radius: inherit;
+      background: linear-gradient(90deg, transparent, #6366f1, #38bdf8, transparent);
+      animation: gmr-boot-shimmer 1.05s ease-in-out infinite !important;
+    }
+    @keyframes gmr-boot-shimmer {
+      from { transform: translateX(-110%); }
+      to { transform: translateX(260%); }
+    }
+  </style>
   <link rel="stylesheet" href="assets/theme.css">
   <link rel="stylesheet" href="assets/chrome.css">
   <link rel="stylesheet" href="assets/components.css">
@@ -13,6 +62,19 @@
   <link rel="stylesheet" href="assets/motion.css">
 </head>
 <body>
+
+  <div id="boot-splash" class="boot-splash" role="status" aria-label="正在加载 Go Markdown Reader">
+    <div class="boot-splash-badge" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="8" y1="13" x2="16" y2="13"></line>
+        <line x1="8" y1="17" x2="13" y2="17"></line>
+      </svg>
+    </div>
+    <div class="boot-splash-name">Go Markdown Reader</div>
+    <div class="boot-splash-bar" aria-hidden="true"></div>
+  </div>
   <!-- Unified In-App Window Chrome (Custom Titlebar + Action Toolbar) -->
   <div class="app-chrome" id="app-chrome">
     <!-- Custom In-App Titlebar -->
@@ -29,7 +91,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.0</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.1</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -495,7 +557,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.0</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.1</code></span>
       </div>
 
       <div class="ota-form-stack">

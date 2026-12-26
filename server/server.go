@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,6 +102,50 @@ func New(assets embed.FS, initialFile string) (*Server, error) {
 // URL returns the WebView2 entry URL scoped under the per-launch nonce prefix.
 func (s *Server) URL() string {
 	return fmt.Sprintf("http://127.0.0.1:%d/%s/", s.port, s.nonce)
+}
+
+// UITheme returns the persisted UI theme id (used to pre-tint the native WebView2 surface).
+func (s *Server) UITheme() string {
+	return validBootTheme(s.uiPrefs.get().Theme)
+}
+
+// BootURL returns the entry URL carrying initial theme and sidebar hints so the very
+// first painted frame matches the saved appearance before any RPC round-trip runs.
+func (s *Server) BootURL(extraQuery string) string {
+	vals := url.Values{}
+	for k, list := range parseRawQuery(extraQuery) {
+		for _, v := range list {
+			vals.Add(k, v)
+		}
+	}
+	prefs := s.uiPrefs.get()
+	theme := validBootTheme(prefs.Theme)
+	vals.Set("theme", theme)
+	if prefs.SidebarHidden {
+		vals.Set("sb", "1")
+	}
+	q := vals.Encode()
+	if q == "" {
+		return s.URL()
+	}
+	return s.URL() + "?" + q
+}
+
+func parseRawQuery(raw string) map[string][]string {
+	v, err := url.ParseQuery(raw)
+	if err != nil {
+		return map[string][]string{}
+	}
+	return v
+}
+
+func validBootTheme(theme string) string {
+	switch theme {
+	case "light", "sepia", "forest", "dark", "nord", "system":
+		return theme
+	default:
+		return "light"
+	}
 }
 
 // Nonce returns the per-launch unguessable URL prefix isolating local assets and wakeup.
@@ -218,6 +263,15 @@ func (s *Server) setMemoryContent(name string, content []byte, notify bool) {
 	}
 }
 
+func (s *Server) newAssetHandler(subFS fs.FS) http.Handler {
+	assetSrv := http.FileServer(http.FS(subFS))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(w)
+		w.Header().Set("Cache-Control", "max-age=3600")
+		assetSrv.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	base := "/" + s.nonce
@@ -225,12 +279,7 @@ func (s *Server) buildMux() *http.ServeMux {
 	mux.HandleFunc(base+"/", s.handleIndex)
 
 	if subFS, err := fs.Sub(s.assetsFS, "assets"); err == nil {
-		assetSrv := http.StripPrefix(base+"/assets/", http.FileServer(http.FS(subFS)))
-		mux.HandleFunc(base+"/assets/", func(w http.ResponseWriter, r *http.Request) {
-			setSecurityHeaders(w)
-			w.Header().Set("Cache-Control", "no-store")
-			assetSrv.ServeHTTP(w, r)
-		})
+		mux.Handle(base+"/assets/", http.StripPrefix(base+"/assets/", s.newAssetHandler(subFS)))
 	}
 
 	mux.HandleFunc(base+"/media/", s.handleMedia)

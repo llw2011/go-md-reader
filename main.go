@@ -125,12 +125,19 @@ func main() {
 		defer removeInstanceRecord(os.Getpid())
 	}
 
-	// Per-process isolated WebView2 runtime data directory prevents lock/elevation conflicts
-	// and stale cookie leaks across restarts; user preferences persist in ui_prefs.json.
+	// Primary instance reuses a persistent WebView2 profile so Chromium's shader cache,
+	// V8 code cache, font cache and cookie/local-storage stores warm up across cold starts
+	// instead of being rebuilt from scratch on every launch. Extra force-new windows get
+	// their own throwaway per-PID profile to avoid profile locks.
 	sessionsRoot := filepath.Join(paths.DataDir(), "Sessions")
 	sweepStaleSessionDirs(sessionsRoot)
-	dataPath := filepath.Join(sessionsRoot, fmt.Sprintf("wv-%d", os.Getpid()))
-	defer os.RemoveAll(dataPath)
+	var dataPath string
+	if isPrimary {
+		dataPath = filepath.Join(paths.DataDir(), "WebView2Profile")
+	} else {
+		dataPath = filepath.Join(sessionsRoot, fmt.Sprintf("wv-%d", os.Getpid()))
+		defer os.RemoveAll(dataPath)
+	}
 
 	// Initialize Windows WebView2 Window
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
@@ -155,6 +162,8 @@ func main() {
 	installWindowChrome(uintptr(w.Window()), w, func() {
 		srv.TriggerEvent("app-close-requested")
 	})
+	br, bg, bb := resolveThemeBackgroundRGB(srv.UITheme())
+	applyStartupWindowBackground(uintptr(w.Window()), w, br, bg, bb)
 
 	// Frontend-driven final shutdown: called after the user confirms closing (saving or
 	// discarding unsaved edits) so the window close path never drops work silently.
@@ -206,7 +215,7 @@ func main() {
 		tray.ForceForegroundWindow(hwnd)
 	})
 
-	w.Navigate(srv.URL() + launch.query())
+	w.Navigate(srv.BootURL(launch.query()))
 	w.Run()
 }
 

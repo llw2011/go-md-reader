@@ -263,7 +263,7 @@ async function closeAllTabs() {
 }
 
 // Load current document from backend with race-condition & scroll-position protection
-async function loadFile(preserveScroll = false) {
+async function loadFile(preserveScroll = false, preloadedData = null) {
   const contentEl = document.getElementById("content");
   const tocList = document.getElementById("toc-list");
   const metaEl = document.getElementById("doc-meta");
@@ -282,7 +282,7 @@ async function loadFile(preserveScroll = false) {
   const myGen = ++loadGeneration;
 
   try {
-    const data = await rpcCall("doc.get");
+    const data = preloadedData || await rpcCall("doc.get");
     if (myGen !== loadGeneration) return;
 
     currentDocData = data;
@@ -959,12 +959,23 @@ async function saveSessionNow() {
 
 // restoreSession rebuilds tabs and view mode from the last session. Returns true when it
 // loaded the active tab (so the caller skips the default loadFile).
-async function restoreSession() {
+function sameLaunchPath(a, b) {
+  if (!a || !b) return false;
+  const norm = s => String(s).replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return norm(a) === norm(b);
+}
+
+async function restoreSession(preloadedSession, preloadedDoc) {
   let res;
-  try {
-    res = await rpcCall("session.load");
-  } catch (e) {
-    return false;
+  if (preloadedSession !== undefined) {
+    res = await preloadedSession;
+    if (!res) return false;
+  } else {
+    try {
+      res = await rpcCall("session.load");
+    } catch (e) {
+      return false;
+    }
   }
   if (!res || !res.exists || !res.data) return false;
   const sess = res.data;
@@ -972,7 +983,7 @@ async function restoreSession() {
 
   let currentData = null;
   try {
-    currentData = await rpcCall("doc.get");
+    currentData = preloadedDoc !== undefined ? await preloadedDoc : await rpcCall("doc.get");
   } catch (e) {}
 
   const tabs = [];
@@ -1038,6 +1049,12 @@ async function restoreSession() {
   if (typeof applyEditorLayout === "function") applyEditorLayout();
 
   if (!active.isMemory && active.path) {
+    // Backend already opened this exact file (or preloaded it) — reuse the in-flight
+    // parse result instead of doing a redundant doc.open + second full doc.get parse.
+    if (currentData && currentData.hasFile && !currentData.loadErrorKind && !currentData.isMemory && sameLaunchPath(currentData.filepath, active.path)) {
+      await loadFile(false, currentData);
+      return true;
+    }
     try {
       await rpcCall("doc.open", { mode: "path", path: active.path });
     } catch (e) {

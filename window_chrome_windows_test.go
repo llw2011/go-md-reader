@@ -29,3 +29,26 @@ func TestIsValidResizeHitTest(t *testing.T) {
 		}
 	}
 }
+
+func TestThemeBackgroundRGB(t *testing.T) {
+	cases := []struct {
+		theme      string
+		systemDark bool
+		r, g, b    uint8
+	}{
+		{"light", false, 0xff, 0xff, 0xff},
+		{"sepia", true, 0xfb, 0xf7, 0xee},
+		{"forest", false, 0xf2, 0xf8, 0xf4},
+		{"dark", false, 0x11, 0x12, 0x14},
+		{"nord", false, 0x24, 0x29, 0x33},
+		{"system", true, 0x11, 0x12, 0x14},
+		{"system", false, 0xff, 0xff, 0xff},
+		{"unknown-injected", true, 0xff, 0xff, 0xff},
+	}
+	for _, tc := range cases {
+		r, g, b := themeBackgroundRGB(tc.theme, tc.systemDark)
+		if r != tc.r || g != tc.g || b != tc.b {
+			t.Errorf("themeBackgroundRGB(%q, %v) = (%x,%x,%x), want (%x,%x,%x)", tc.theme, tc.systemDark, r, g, b, tc.r, tc.g, tc.b)
+		}
+	}
+}

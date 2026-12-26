@@ -265,3 +265,16 @@ test("motion helpers: tone classification, expApproach convergence and seeded de
   const b = env.gmrSeededRandom(99);
   assert.equal(a(), b());
 });
+
+
+test("boot hints parser whitelists theme and reads sidebar flag", () => {
+  const sandbox = { URLSearchParams, module: { exports: {} } };
+  sandbox.window = undefined;
+  vm.createContext(sandbox);
+  const bootSrc = fs.readFileSync(path.resolve(__dirname, "..", "assets", "boot.js"), "utf8");
+  vm.runInContext(bootSrc, sandbox, { filename: "assets/boot.js" });
+  const { parseBootHints } = sandbox.module.exports;
+  assert.deepEqual(JSON.parse(JSON.stringify(parseBootHints("?theme=sepia&sb=1"))), { theme: "sepia", sidebarHidden: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseBootHints(""))), { theme: "light", sidebarHidden: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseBootHints("?theme=__proto__&sb=0"))), { theme: "light", sidebarHidden: false });
+});

@@ -444,9 +444,23 @@ function updateAppearanceControlsUI() {
   });
 }
 
-async function initReadingPrefs() {
+async function initReadingPrefs(preloaded) {
+  // Apply URL launch hints synchronously before awaiting disk RPC so sidebar/theme never jump.
+  if (typeof window !== "undefined" && window.__gmrBootHints) {
+    const bh = window.__gmrBootHints;
+    uiPrefsCache.theme = bh.theme;
+    uiPrefsCache.sidebarHidden = !!bh.sidebarHidden;
+    setTheme(bh.theme, false);
+    const sideEl = document.getElementById("sidebar");
+    if (sideEl) sideEl.classList.toggle("hidden", !!bh.sidebarHidden);
+    const sbBtn = document.getElementById("sidebar-btn");
+    if (sbBtn) {
+      sbBtn.setAttribute("aria-pressed", String(!bh.sidebarHidden));
+      sbBtn.classList.toggle("active", !bh.sidebarHidden);
+    }
+  }
   try {
-    const data = await rpcCall("prefs.get");
+    const data = preloaded ? await preloaded : await rpcCall("prefs.get");
     if (data) uiPrefsCache = { ...uiPrefsCache, ...data };
   } catch (e) {}
 

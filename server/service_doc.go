@@ -18,6 +18,19 @@ import (
 
 const maxDecodedBinaryBytes = 64 << 20
 
+// maxReadableFileBytes caps documents loaded into the viewer/editor to keep memory bounded.
+const maxReadableFileBytes = 64 << 20
+
+func fileExceedsReadLimit(size int64) bool {
+	return size > maxReadableFileBytes
+}
+
+// imageExtensionAllowlist lists files that are rendered by the read-only image viewer.
+var imageExtensionAllowlist = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+	".bmp": true, ".ico": true, ".svg": true, ".avif": true,
+}
+
 // GetFile reads, converts, and parses the currently active disk or memory document.
 func (s *Server) GetFile() DocumentResponse {
 	s.mu.RLock()
@@ -39,12 +52,45 @@ func (s *Server) GetFile() DocumentResponse {
 	var displayPath string
 
 	if isMemory {
+		if fileExceedsReadLimit(int64(len(memContent))) {
+			return DocumentResponse{
+				HasFile:       true,
+				DocSeq:        docSeq,
+				Filename:      memName,
+				Filepath:      "(拖拽导入内容)",
+				LoadErrorKind: "toolarge",
+				LoadError:     "文件超过 64 MB 上限",
+			}
+		}
 		rawContent = memContent
 		displayName = memName
 		displayPath = "(拖拽导入内容)"
 	} else {
 		displayName = filepath.Base(filePath)
 		displayPath = filePath
+		info, statErr := os.Stat(filePath)
+		if statErr == nil && fileExceedsReadLimit(info.Size()) {
+			return DocumentResponse{
+				HasFile:       true,
+				DocSeq:        docSeq,
+				Filename:      displayName,
+				Filepath:      displayPath,
+				LoadErrorKind: "toolarge",
+				LoadError:     "文件超过 64 MB 上限",
+			}
+		}
+		if statErr == nil && imageExtensionAllowlist[strings.ToLower(filepath.Ext(filePath))] {
+			return DocumentResponse{
+				HasFile:  true,
+				DocSeq:   docSeq,
+				Filename: displayName,
+				Filepath: displayPath,
+				FileSize: fileSize,
+				ModTime:  modTime.Format("2006-01-02 15:04:05"),
+				IsImage:  true,
+				ImageURL: "media/" + url.PathEscape(displayName),
+			}
+		}
 		var err error
 		rawContent, err = os.ReadFile(filePath)
 		if err != nil {
@@ -67,6 +113,16 @@ func (s *Server) GetFile() DocumentResponse {
 
 	convResult := converter.ConvertToMarkdown(displayName, rawContent)
 	finalMarkdown := []byte(convResult.Markdown)
+
+	// Plain text/Markdown documents remember their source encoding and line endings so
+	// saving writes back the same format instead of silently converting to UTF-8/LF.
+	encoding := ""
+	eol := ""
+	if !convResult.IsConverted {
+		decoded, enc := converter.DecodeText(rawContent)
+		encoding = enc
+		eol = converter.DetectEOL(decoded)
+	}
 
 	result, err := s.parser.Parse(finalMarkdown)
 	if err != nil {
@@ -95,6 +151,8 @@ func (s *Server) GetFile() DocumentResponse {
 		IsConverted: convResult.IsConverted,
 		FormatNote:  convResult.FormatNote,
 		RawContent:  string(finalMarkdown),
+		Encoding:    encoding,
+		EOL:         eol,
 	}
 }
 
@@ -120,6 +178,8 @@ func (s *Server) GetSiblings() SiblingsResponse {
 		".xlsx": true, ".xls": true, ".csv": true, ".tsv": true,
 		".pptx": true, ".epub": true, ".html": true, ".htm": true,
 		".json": true, ".yaml": true, ".yml": true,
+		".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+		".bmp": true, ".ico": true, ".svg": true, ".avif": true,
 	}
 
 	list := make([]SiblingItem, 0, len(entries))
@@ -248,9 +308,7 @@ func (s *Server) OpenDocument(req OpenRequest) (OpenResponse, error) {
 		return OpenResponse{OK: true, Opened: true, Path: resolved}, nil
 
 	case "content":
-		if req.Content == "" {
-			return OpenResponse{}, errors.New("文档内容不能为空")
-		}
+		// Empty content is allowed: a blank tab is a valid unsaved document.
 		name := strings.TrimSpace(req.Name)
 		if name == "" {
 			name = "未命名文档.md"
@@ -319,8 +377,12 @@ func (s *Server) SaveDocument(req SaveRequest) (SaveResponse, error) {
 			}
 			targetPath = chosen
 		}
+		payload, encErr := converter.EncodeForSave(req.Content, req.Encoding, req.EOL)
+		if encErr != nil {
+			return SaveResponse{}, encErr
+		}
 		s.beginSelfWrite()
-		writeErr := os.WriteFile(targetPath, []byte(req.Content), 0644)
+		writeErr := os.WriteFile(targetPath, payload, 0644)
 		if writeErr == nil {
 			s.setCurrentFile(targetPath, false)
 		}
@@ -338,8 +400,15 @@ func (s *Server) SaveDocument(req SaveRequest) (SaveResponse, error) {
 		if chosen == "" {
 			return SaveResponse{Saved: false}, nil
 		}
-		if err := os.WriteFile(chosen, []byte(req.Content), 0644); err != nil {
-			return SaveResponse{}, err
+		payload, encErr := converter.EncodeForSave(req.Content, req.Encoding, req.EOL)
+		if encErr != nil {
+			return SaveResponse{}, encErr
+		}
+		s.beginSelfWrite()
+		writeErr := os.WriteFile(chosen, payload, 0644)
+		s.endSelfWrite()
+		if writeErr != nil {
+			return SaveResponse{}, writeErr
 		}
 		return SaveResponse{Saved: true, Path: chosen}, nil
 
@@ -354,8 +423,11 @@ func (s *Server) SaveDocument(req SaveRequest) (SaveResponse, error) {
 		if chosen == "" {
 			return SaveResponse{Saved: false}, nil
 		}
-		if err := os.WriteFile(chosen, []byte(req.HTML), 0644); err != nil {
-			return SaveResponse{}, err
+		s.beginSelfWrite()
+		writeErr := os.WriteFile(chosen, []byte(req.HTML), 0644)
+		s.endSelfWrite()
+		if writeErr != nil {
+			return SaveResponse{}, writeErr
 		}
 		return SaveResponse{Saved: true, Path: chosen}, nil
 

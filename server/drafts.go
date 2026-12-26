@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go-md-reader/paths"
 )
 
 const maxDraftContentBytes = 8 << 20
@@ -27,11 +29,7 @@ type draftStore struct {
 }
 
 func defaultDraftsDir() string {
-	localApp := os.Getenv("LOCALAPPDATA")
-	if localApp == "" {
-		localApp = os.TempDir()
-	}
-	return filepath.Join(localApp, "GoMarkdownReader", "drafts")
+	return filepath.Join(paths.DataDir(), "drafts")
 }
 
 func newDraftStore(dir string) *draftStore {

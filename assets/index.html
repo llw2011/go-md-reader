@@ -28,7 +28,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.5.0</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.6.0</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -138,7 +138,19 @@
             <ul class="dropdown-menu dropdown-right" id="export-menu" role="menu" aria-label="导出选项">
               <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;saveAsMarkdown&quot;,[]]]">
                 <span class="dropdown-item-name">💾 另存为 Markdown (.md)</span>
-                <span class="dropdown-item-path">保存为 .md 文档</span>
+                <span class="dropdown-item-path">保存为 .md 文档（保持原编码）</span>
+              </li>
+              <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;saveAsMarkdownWithEncoding&quot;,[&quot;gb18030&quot;]]]">
+                <span class="dropdown-item-name">💾 另存为 GBK (.md)</span>
+                <span class="dropdown-item-path">兼容旧版记事本 / Windows 工具</span>
+              </li>
+              <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;saveAsMarkdownWithEncoding&quot;,[&quot;utf-16le&quot;]]]">
+                <span class="dropdown-item-name">💾 另存为 UTF-16 LE (.md)</span>
+                <span class="dropdown-item-path">带 BOM 的 Unicode 编码</span>
+              </li>
+              <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;saveAsMarkdownWithEncoding&quot;,[&quot;utf-8-bom&quot;]]]">
+                <span class="dropdown-item-name">💾 另存为 UTF-8 BOM (.md)</span>
+                <span class="dropdown-item-path">带 BOM 的 UTF-8</span>
               </li>
               <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;exportStandaloneHTML&quot;,[]]]">
                 <span class="dropdown-item-name">🌐 导出网页文件 (.html)</span>
@@ -199,11 +211,18 @@
           <button type="button" class="btn btn-icon" data-onclick="[[&quot;navigateSearch&quot;,[1]]]" aria-label="下一个匹配" title="下一个 (Enter)">▼</button>
           <button type="button" class="btn btn-icon" data-onclick="[[&quot;closeSearch&quot;,[]]]" aria-label="关闭查找" title="关闭 (Esc)">✕</button>
         </div>
+        <div class="search-options-row" id="search-options-row">
+          <button type="button" class="search-opt-btn" id="search-opt-case" data-onclick="[[&quot;toggleSearchOption&quot;,[&quot;case&quot;]]]" title="区分大小写" aria-pressed="false">Aa</button>
+          <button type="button" class="search-opt-btn" id="search-opt-regex" data-onclick="[[&quot;toggleSearchOption&quot;,[&quot;regex&quot;]]]" title="正则表达式" aria-pressed="false">.*</button>
+          <button type="button" class="search-opt-btn" id="search-opt-word" data-onclick="[[&quot;toggleSearchOption&quot;,[&quot;word&quot;]]]" title="全词匹配" aria-pressed="false">W</button>
+          <button type="button" class="search-opt-btn" id="search-opt-scope" data-onclick="[[&quot;toggleSearchOption&quot;,[&quot;scope&quot;]]]" title="切换：当前文档 / 文件夹搜索" aria-pressed="false">📄</button>
+        </div>
         <div class="search-replace-row" id="search-replace-row" style="display:none;">
           <input type="text" class="search-input" id="replace-input" aria-label="替换为" placeholder="替换为...">
           <button type="button" class="btn btn-icon" data-onclick="[[&quot;replaceCurrentMatch&quot;,[]]]" aria-label="替换当前" title="替换当前匹配">⇄</button>
           <button type="button" class="btn btn-icon" data-onclick="[[&quot;replaceAllMatches&quot;,[]]]" aria-label="全部替换" title="全部替换">⇊</button>
         </div>
+        <div class="search-results-panel" id="search-results-panel" style="display:none;"></div>
       </div>
     </header>
 
@@ -315,6 +334,7 @@
         <span class="es-item" id="es-pos">行 1, 列 1</span>
         <span class="es-item" id="es-sel"></span>
         <span class="es-item" id="es-count"></span>
+        <span class="es-item" id="es-encoding"></span>
         <span class="es-item" id="es-eol">LF</span>
         <span class="es-item es-hint" id="es-hint"></span>
         <span class="es-item es-save" id="es-save"></span>
@@ -433,7 +453,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.5.0</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.6.0</code></span>
       </div>
 
       <div class="ota-form-stack">
@@ -497,8 +517,9 @@
       </div>
       <div class="shortcuts-grid">
         <div class="shortcut-row"><span>打开文档</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>O</kbd></span></div>
+        <div class="shortcut-row"><span>新建空白标签</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>N</kbd></span></div>
         <div class="shortcut-row"><span>展开 / 收起侧栏（非编辑区）</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></span></div>
-        <div class="shortcut-row"><span>编辑 / 源码分屏</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>E</kbd></span></div>
+        <div class="shortcut-row"><span>阅读 / 分屏 / 纯编辑三态</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>E</kbd></span></div>
         <div class="shortcut-row"><span>保存当前修改</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span></div>
         <div class="shortcut-row"><span>一键自动排版</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></span></div>
         <div class="shortcut-row"><span>编辑区：粗体 / 斜体 / 删除线</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>Shift</kbd>+<kbd>X</kbd></span></div>
@@ -510,6 +531,7 @@
         <div class="shortcut-row"><span>选中文字粘贴 URL 自动成链</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></div>
         <div class="shortcut-row"><span>自定义右键菜单 / 原生菜单</span><span class="shortcut-keys"><kbd>右键</kbd> / <kbd>Shift</kbd>+<kbd>右键</kbd></span></div>
         <div class="shortcut-row"><span>页内查找文字</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>F</kbd></span></div>
+        <div class="shortcut-row"><span>源码查找与替换（编辑时）</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>H</kbd></span></div>
         <div class="shortcut-row"><span>上 / 下一个匹配</span><span class="shortcut-keys"><kbd>Shift</kbd>+<kbd>Enter</kbd> / <kbd>Enter</kbd></span></div>
         <div class="shortcut-row"><span>打印 / 存为 PDF</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>P</kbd></span></div>
         <div class="shortcut-row"><span>放大 / 缩小 / 重置字号</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></span></div>

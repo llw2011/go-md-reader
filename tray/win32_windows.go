@@ -43,8 +43,8 @@ const (
 )
 
 var (
-	user32              = syscall.NewLazyDLL("user32.dll")
-	shell32             = syscall.NewLazyDLL("shell32.dll")
+	user32                   = syscall.NewLazyDLL("user32.dll")
+	shell32                  = syscall.NewLazyDLL("shell32.dll")
 	kernel32                 = syscall.NewLazyDLL("kernel32.dll")
 	getModuleHandleW         = kernel32.NewProc("GetModuleHandleW")
 	getCurrentThreadId       = kernel32.NewProc("GetCurrentThreadId")
@@ -72,13 +72,13 @@ var (
 	getWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
 	attachThreadInput        = user32.NewProc("AttachThreadInput")
 	showWindow               = user32.NewProc("ShowWindow")
-	isIconic            = user32.NewProc("IsIconic")
-	isWindowVisible     = user32.NewProc("IsWindowVisible")
-	setWindowLongPtrW   = user32.NewProc("SetWindowLongPtrW")
-	callWindowProcW     = user32.NewProc("CallWindowProcW")
-	shellNotifyIconW    = shell32.NewProc("Shell_NotifyIconW")
-	wmTaskbarCreatedMsg uint32
-	registerWindowMsgW  = user32.NewProc("RegisterWindowMessageW")
+	isIconic                 = user32.NewProc("IsIconic")
+	isWindowVisible          = user32.NewProc("IsWindowVisible")
+	setWindowLongPtrW        = user32.NewProc("SetWindowLongPtrW")
+	callWindowProcW          = user32.NewProc("CallWindowProcW")
+	shellNotifyIconW         = shell32.NewProc("Shell_NotifyIconW")
+	wmTaskbarCreatedMsg      uint32
+	registerWindowMsgW       = user32.NewProc("RegisterWindowMessageW")
 )
 
 type point struct {

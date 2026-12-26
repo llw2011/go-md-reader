@@ -440,6 +440,8 @@
     const hasRight = typeof openTabs !== "undefined" && idx >= 0 && idx < openTabs.length - 1;
 
     return [
+      { label: "新建空白标签", icon: "＋", hint: "Ctrl+N", onSelect: () => newBlankTab() },
+      { type: "sep" },
       { label: "关闭当前标签", icon: "✕", hint: "Ctrl+W", onSelect: () => closeTab(tabId) },
       { label: "关闭其他标签", icon: "◫", disabled: !hasOthers, onSelect: () => closeOtherTabs(tabId) },
       { label: "关闭右侧标签", icon: "⇥", disabled: !hasRight, onSelect: () => closeTabsToRight(tabId) },

@@ -12,10 +12,15 @@ import (
 	"time"
 	"unsafe"
 
+	"go-md-reader/paths"
 	"golang.org/x/sys/windows"
 )
 
 const singleInstanceMutexName = `Local\GoMarkdownReader_SingleInstance_v1`
+
+// singleInstanceReadyEvent is signaled by the primary instance once instance.json is written,
+// letting secondary launches wake the primary without polling the record file.
+const singleInstanceReadyEvent = `Local\GoMarkdownReader_Ready_v1`
 
 type instanceRecord struct {
 	PID   int    `json:"pid"`
@@ -24,19 +29,60 @@ type instanceRecord struct {
 }
 
 func instanceRecordPath() string {
-	localApp := os.Getenv("LOCALAPPDATA")
-	if localApp == "" {
-		localApp = os.TempDir()
-	}
-	return filepath.Join(localApp, "GoMarkdownReader", "instance.json")
+	return filepath.Join(paths.DataDir(), "instance.json")
 }
 
 var (
-	kernel32DLL                = windows.NewLazySystemDLL("kernel32.dll")
-	user32DLL                  = windows.NewLazySystemDLL("user32.dll")
-	procCreateMutexW           = kernel32DLL.NewProc("CreateMutexW")
-	procAllowSetForegroundWin  = user32DLL.NewProc("AllowSetForegroundWindow")
+	kernel32DLL               = windows.NewLazySystemDLL("kernel32.dll")
+	user32DLL                 = windows.NewLazySystemDLL("user32.dll")
+	procCreateMutexW          = kernel32DLL.NewProc("CreateMutexW")
+	procCreateEventW          = kernel32DLL.NewProc("CreateEventW")
+	procAllowSetForegroundWin = user32DLL.NewProc("AllowSetForegroundWindow")
 )
+
+var readyEventHandle windows.Handle
+
+// signalInstanceReady creates and sets the per-session ready event. The handle is kept open
+// until shutdown so late secondary launches can still observe the signaled state.
+func signalInstanceReady() {
+	namePtr, err := syscall.UTF16PtrFromString(singleInstanceReadyEvent)
+	if err != nil {
+		return
+	}
+	h, _, _ := procCreateEventW.Call(0, 1, 0, uintptr(unsafe.Pointer(namePtr)))
+	if h == 0 {
+		return
+	}
+	readyEventHandle = windows.Handle(h)
+	_ = windows.SetEvent(readyEventHandle)
+}
+
+func releaseInstanceReady() {
+	if readyEventHandle != 0 {
+		_ = windows.CloseHandle(readyEventHandle)
+		readyEventHandle = 0
+	}
+}
+
+// waitForInstanceReady blocks on the ready event instead of polling instance.json.
+// Returns true when a primary signaled readiness within timeout.
+func waitForInstanceReady(timeout time.Duration) bool {
+	namePtr, err := syscall.UTF16PtrFromString(singleInstanceReadyEvent)
+	if err != nil {
+		return false
+	}
+	h, _, _ := procCreateEventW.Call(0, 1, 0, uintptr(unsafe.Pointer(namePtr)))
+	if h == 0 {
+		return false
+	}
+	defer windows.CloseHandle(windows.Handle(h))
+	waitMs := uint32(timeout / time.Millisecond)
+	if waitMs == 0 {
+		waitMs = 1
+	}
+	ev, _ := windows.WaitForSingleObject(windows.Handle(h), waitMs)
+	return ev == windows.WAIT_OBJECT_0
+}
 
 // acquireSingleInstanceMutex attempts to claim the per-session primary instance mutex.
 // Returns (handle, true) if this process is the primary instance, or (handle, false) if
@@ -93,46 +139,54 @@ func removeInstanceRecord(pid int) {
 	}
 }
 
-func activateExistingInstance(docPath string, timeout time.Duration) bool {
-	p := instanceRecordPath()
-	deadline := time.Now().Add(timeout)
+func postActivateRequest(rec instanceRecord, payloadBytes []byte) bool {
 	client := &http.Client{Timeout: 800 * time.Millisecond}
+	url := fmt.Sprintf("http://127.0.0.1:%d/%s/activate", rec.Port, rec.Nonce)
+	req, reqErr := http.NewRequest(http.MethodPost, url, bytes.NewReader(payloadBytes))
+	if reqErr != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, doErr := client.Do(req)
+	if doErr != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
 
+func activateExistingInstance(docPath string, timeout time.Duration) bool {
+	signaled := waitForInstanceReady(timeout)
 	payloadBytes, _ := json.Marshal(map[string]string{"path": docPath})
+	p := instanceRecordPath()
 
-	for {
+	// A ready primary has already written instance.json. Older primaries that never signal
+	// the event are covered by one bounded retry after the wait times out.
+	attempts := 1
+	if !signaled {
+		attempts = 2
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
 		data, err := os.ReadFile(p)
 		if err == nil {
 			var rec instanceRecord
-			if json.Unmarshal(data, &rec) == nil && rec.PID != os.Getpid() && rec.Port > 0 && rec.Nonce != "" {
-				if isPIDAlive(rec.PID) {
-					// Transfer Windows foreground lock privilege from this newly launched
-					// Explorer/desktop process to the existing primary window process.
-					if ok, _, _ := procAllowSetForegroundWin.Call(uintptr(rec.PID)); ok == 0 {
-						const asfwAny = ^uintptr(0)
-						_, _, _ = procAllowSetForegroundWin.Call(asfwAny)
-					}
-					url := fmt.Sprintf("http://127.0.0.1:%d/%s/activate", rec.Port, rec.Nonce)
-					req, reqErr := http.NewRequest(http.MethodPost, url, bytes.NewReader(payloadBytes))
-					if reqErr == nil {
-						req.Header.Set("Content-Type", "application/json")
-						resp, doErr := client.Do(req)
-						if doErr == nil {
-							_ = resp.Body.Close()
-							if resp.StatusCode == http.StatusOK {
-								return true
-							}
-						}
-					}
+			if json.Unmarshal(data, &rec) == nil && rec.PID != os.Getpid() && rec.Port > 0 && rec.Nonce != "" && isPIDAlive(rec.PID) {
+				// Transfer Windows foreground lock privilege from this newly launched
+				// Explorer/desktop process to the existing primary window process.
+				if ok, _, _ := procAllowSetForegroundWin.Call(uintptr(rec.PID)); ok == 0 {
+					const asfwAny = ^uintptr(0)
+					_, _, _ = procAllowSetForegroundWin.Call(asfwAny)
+				}
+				if postActivateRequest(rec, payloadBytes) {
+					return true
 				}
 			}
 		}
-
-		if time.Now().After(deadline) {
-			return false
+		if attempt+1 < attempts {
+			time.Sleep(120 * time.Millisecond)
 		}
-		time.Sleep(80 * time.Millisecond)
 	}
+	return false
 }
 
 func isPIDAlive(pid int) bool {

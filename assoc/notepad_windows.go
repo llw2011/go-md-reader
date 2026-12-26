@@ -73,8 +73,32 @@ func GetNotepadStatus() NotepadStatus {
 }
 
 func isOurCommand(cmd string) bool {
-	lower := strings.ToLower(cmd)
-	return strings.Contains(lower, notepadProxyFlag) || strings.Contains(lower, "go-md-reader.exe")
+	trimmed := strings.TrimSpace(cmd)
+	if trimmed == "" {
+		return false
+	}
+	exePart := trimmed
+	if strings.HasPrefix(trimmed, `"`) {
+		if end := strings.Index(trimmed[1:], `"`); end >= 0 {
+			exePart = trimmed[1 : end+1]
+		}
+	} else if sp := strings.IndexAny(trimmed, " \t"); sp >= 0 {
+		exePart = trimmed[:sp]
+	}
+	exePart = strings.Trim(exePart, `"`)
+	if strings.EqualFold(filepath.Base(exePart), "go-md-reader.exe") {
+		return true
+	}
+	if cur, err := os.Executable(); err == nil && cur != "" && strings.EqualFold(filepath.Clean(exePart), filepath.Clean(cur)) {
+		return true
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(trimmed, exePart))
+	for _, f := range strings.Fields(rest) {
+		if f == notepadProxyFlag {
+			return true
+		}
+	}
+	return false
 }
 
 // ReplaceNotepad configures Windows Notepad calls to launch Go Markdown Reader instead.

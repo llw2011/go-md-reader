@@ -117,6 +117,49 @@ func TestCheckAndDownloadWithMockGitHub(t *testing.T) {
 	}
 }
 
+func TestDownloadRejectsAssetWithoutSHA256(t *testing.T) {
+	payload := []byte("fake-exe-without-digest")
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/" + DefaultRepo + "/releases/latest":
+			_ = json.NewEncoder(w).Encode(ghRelease{
+				TagName: "v9.9.0",
+				Assets: []ghAsset{
+					{Name: "go-md-reader.exe", Size: int64(len(payload)), URL: srv.URL + "/asset"},
+				},
+			})
+		case "/asset":
+			_, _ = w.Write(payload)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	origBase := apiBaseURL
+	apiBaseURL = srv.URL
+	defer func() { apiBaseURL = origBase }()
+
+	origVer := CurrentVersion
+	CurrentVersion = "v2.0.0"
+	defer func() { CurrentVersion = origVer }()
+
+	mgr := NewManager(filepath.Join(t.TempDir(), "ota.json"))
+	mgr.stageRoot = t.TempDir()
+
+	res, err := mgr.CheckUpdate(context.Background())
+	if err != nil {
+		t.Fatalf("CheckUpdate failed: %v", err)
+	}
+	if res.Asset == nil || res.Asset.SHA256 != "" {
+		t.Fatalf("expected asset without sha256, got %+v", res.Asset)
+	}
+	if _, err := mgr.DownloadAndStage(context.Background(), res.LatestVersion, res.Asset, nil); err == nil {
+		t.Fatalf("expected DownloadAndStage to reject asset without SHA-256")
+	}
+}
+
 func TestDownloadProgressAndIdempotentCoalescingAndCacheReuse(t *testing.T) {
 	payload := bytes.Repeat([]byte("ABCDEF0123456789"), 8192) // 128 KB
 	sum := sha256.Sum256(payload)

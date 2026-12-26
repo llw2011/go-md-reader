@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Go vet and unit tests
+        shell: pwsh
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Frontend unit tests
+        shell: pwsh
+        run: |
+          node --test ./frontend_test/*.test.mjs

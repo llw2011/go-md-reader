@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/jchv/go-webview2"
 	"go-md-reader/assoc"
 	"go-md-reader/dialog"
+	"go-md-reader/paths"
 	"go-md-reader/server"
 	"go-md-reader/tray"
 	"go-md-reader/updater"
@@ -48,13 +50,42 @@ func main() {
 	go updater.CleanupOldBinary("")
 
 	forceNewWindow := false
+	var launch launchOptions
 	filteredArgs := make([]string, 0, len(os.Args))
-	for i, a := range os.Args {
-		if i > 0 && a == "--new-window" {
-			forceNewWindow = true
-			continue
+	filteredArgs = append(filteredArgs, os.Args[0])
+	for i := 1; i < len(os.Args); i++ {
+		a := os.Args[i]
+		nextVal := func() string {
+			if i+1 < len(os.Args) {
+				i++
+				return os.Args[i]
+			}
+			return ""
 		}
-		filteredArgs = append(filteredArgs, a)
+		switch {
+		case a == "--new-window":
+			forceNewWindow = true
+		case a == "--edit":
+			launch.edit = true
+		case a == "--new":
+			launch.newTab = true
+		case a == "--goto" || a == "--line":
+			launch.gotoPos = nextVal()
+		case strings.HasPrefix(a, "--goto="):
+			launch.gotoPos = strings.TrimPrefix(a, "--goto=")
+		case strings.HasPrefix(a, "--line="):
+			launch.gotoPos = strings.TrimPrefix(a, "--line=")
+		case a == "--find":
+			launch.find = nextVal()
+		case strings.HasPrefix(a, "--find="):
+			launch.find = strings.TrimPrefix(a, "--find=")
+		case a == "--zoom":
+			launch.zoom = nextVal()
+		case strings.HasPrefix(a, "--zoom="):
+			launch.zoom = strings.TrimPrefix(a, "--zoom=")
+		default:
+			filteredArgs = append(filteredArgs, a)
+		}
 	}
 
 	_, initialFile := assoc.NormalizeNotepadArgs(filteredArgs)
@@ -89,16 +120,14 @@ func main() {
 
 	if isPrimary {
 		writeInstanceRecord(srv.Port(), srv.Nonce())
+		signalInstanceReady()
+		defer releaseInstanceReady()
 		defer removeInstanceRecord(os.Getpid())
 	}
 
 	// Per-process isolated WebView2 runtime data directory prevents lock/elevation conflicts
-	// and stale cookie leaks across restarts; user preferences persist in AppData\ui_prefs.json.
-	localApp := os.Getenv("LOCALAPPDATA")
-	if localApp == "" {
-		localApp = os.TempDir()
-	}
-	sessionsRoot := filepath.Join(localApp, "GoMarkdownReader", "Sessions")
+	// and stale cookie leaks across restarts; user preferences persist in ui_prefs.json.
+	sessionsRoot := filepath.Join(paths.DataDir(), "Sessions")
 	sweepStaleSessionDirs(sessionsRoot)
 	dataPath := filepath.Join(sessionsRoot, fmt.Sprintf("wv-%d", os.Getpid()))
 	defer os.RemoveAll(dataPath)
@@ -177,8 +206,40 @@ func main() {
 		tray.ForceForegroundWindow(hwnd)
 	})
 
-	w.Navigate(srv.URL())
+	w.Navigate(srv.URL() + launch.query())
 	w.Run()
+}
+
+// launchOptions carries CLI switches that are forwarded to the frontend via URL query.
+type launchOptions struct {
+	edit    bool
+	newTab  bool
+	gotoPos string
+	find    string
+	zoom    string
+}
+
+func (l launchOptions) query() string {
+	vals := url.Values{}
+	if l.edit {
+		vals.Set("edit", "1")
+	}
+	if l.newTab {
+		vals.Set("new", "1")
+	}
+	if l.gotoPos != "" {
+		vals.Set("goto", l.gotoPos)
+	}
+	if l.find != "" {
+		vals.Set("find", l.find)
+	}
+	if l.zoom != "" {
+		vals.Set("zoom", l.zoom)
+	}
+	if len(vals) == 0 {
+		return ""
+	}
+	return "?" + vals.Encode()
 }
 
 func sweepStaleSessionDirs(root string) {

@@ -512,6 +512,25 @@ body.editor-only .editor-splitter {
   display: none;
 }
 
+/* Read-only image viewer */
+.image-viewer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 24px;
+  width: 100%;
+}
+
+.image-viewer-img {
+  max-width: 100%;
+  max-height: calc(100vh - 220px);
+  border-radius: 10px;
+  box-shadow: var(--card-shadow);
+  cursor: zoom-in;
+  background: var(--bg-card);
+}
+
 
 /* Empty State (MinimalCard hero) */
 .empty-state {

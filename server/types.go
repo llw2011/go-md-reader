@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+
 	"go-md-reader/addons"
 	"go-md-reader/assoc"
 	"go-md-reader/parser"
@@ -23,6 +25,10 @@ type DocumentResponse struct {
 	IsConverted   bool             `json:"isConverted,omitempty"`
 	FormatNote    string           `json:"formatNote,omitempty"`
 	RawContent    string           `json:"rawContent,omitempty"`
+	Encoding      string           `json:"encoding,omitempty"`
+	EOL           string           `json:"eol,omitempty"`
+	IsImage       bool             `json:"isImage,omitempty"`
+	ImageURL      string           `json:"imageUrl,omitempty"`
 	LoadErrorKind string           `json:"loadErrorKind,omitempty"`
 	LoadError     string           `json:"loadError,omitempty"`
 }
@@ -97,6 +103,8 @@ type SaveRequest struct {
 	Content  string `json:"content,omitempty"`
 	HTML     string `json:"html,omitempty"`
 	Filename string `json:"filename,omitempty"`
+	Encoding string `json:"encoding,omitempty"`
+	EOL      string `json:"eol,omitempty"`
 }
 
 // SaveResponse reports the saved disk path or cancellation state.
@@ -228,4 +236,54 @@ type HTMLToMarkdownRequest struct {
 type HTMLToMarkdownResponse struct {
 	OK       bool   `json:"ok"`
 	Markdown string `json:"markdown"`
+}
+
+// SessionSaveRequest persists the frontend tab/view session.
+type SessionSaveRequest struct {
+	Data json.RawMessage `json:"data"`
+}
+
+// SessionLoadResponse returns the persisted session payload when present.
+type SessionLoadResponse struct {
+	OK     bool            `json:"ok"`
+	Exists bool            `json:"exists"`
+	Data   json.RawMessage `json:"data,omitempty"`
+}
+
+// ImportImageRequest stores a pasted/dropped image next to the active document.
+type ImportImageRequest struct {
+	Name       string `json:"name"`
+	DataBase64 string `json:"dataBase64"`
+}
+
+// ImportImageResponse returns the relative path and Markdown snippet of the stored image.
+type ImportImageResponse struct {
+	OK       bool   `json:"ok"`
+	Path     string `json:"path"`
+	Markdown string `json:"markdown"`
+}
+
+// SearchFilesRequest configures a cross-file text search rooted at the active directory.
+type SearchFilesRequest struct {
+	Query         string `json:"query"`
+	Regex         bool   `json:"regex"`
+	CaseSensitive bool   `json:"caseSensitive"`
+	WholeWord     bool   `json:"wholeWord"`
+}
+
+// SearchFileMatch describes one matching line inside a sibling document.
+type SearchFileMatch struct {
+	File string `json:"file"`
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+	Text string `json:"text"`
+}
+
+// SearchFilesResponse lists cross-file search hits.
+type SearchFilesResponse struct {
+	OK           bool              `json:"ok"`
+	Results      []SearchFileMatch `json:"results"`
+	Truncated    bool              `json:"truncated"`
+	FilesScanned int               `json:"filesScanned"`
 }

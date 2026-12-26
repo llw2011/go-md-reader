@@ -12,10 +12,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go-md-reader/paths"
 )
 
 // CurrentVersion is the running application version (overridden at release build via -ldflags).
-var CurrentVersion = "v2.5.0"
+var CurrentVersion = "v2.6.0"
 
 // DefaultRepo is the public GitHub repository queried for OTA releases.
 const DefaultRepo = "llw2011/go-md-reader"
@@ -160,11 +162,7 @@ type Manager struct {
 // NewManager creates an OTA manager backed by %LOCALAPPDATA%\GoMarkdownReader\ota.json.
 func NewManager(configPath string) *Manager {
 	if configPath == "" {
-		localApp := os.Getenv("LOCALAPPDATA")
-		if localApp == "" {
-			localApp = os.TempDir()
-		}
-		configPath = filepath.Join(localApp, "GoMarkdownReader", "ota.json")
+		configPath = filepath.Join(paths.DataDir(), "ota.json")
 	}
 	return &Manager{
 		configPath:   configPath,

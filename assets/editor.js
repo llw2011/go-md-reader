@@ -20,6 +20,11 @@ let searchMode = "preview"; // "preview" | "editor"
 let editorSearchMatches = [];
 let editorSearchIndex = -1;
 let closeRequestPending = false;
+let searchOptionCase = false;
+let searchOptionRegex = false;
+let searchOptionWord = false;
+let searchScope = "current"; // "current" | "folder"
+let folderSearchSeq = 0;
 
 // --- Layout & three-state editor (reading / split / editor-only) ---
 
@@ -255,6 +260,7 @@ function toggleEditor() {
     editorMode = "split";
   }
   applyEditorLayout();
+  if (typeof scheduleSessionSave === "function") scheduleSessionSave();
 
   if (isEditorOpen) {
     if (currentDocData && currentDocData.rawContent && !textarea.value) {
@@ -273,6 +279,7 @@ function closeEditor() {
   isEditorOpen = false;
   editorMode = "split";
   applyEditorLayout();
+  if (typeof scheduleSessionSave === "function") scheduleSessionSave();
 }
 
 function markActiveTabDirty(dirty, content) {
@@ -305,16 +312,32 @@ function updateEditorStatus() {
   if (selEl) selEl.textContent = selLen > 0 ? `已选 ${selLen.toLocaleString()} 字` : "";
 
   const countEl = document.getElementById("es-count");
-  if (countEl) countEl.textContent = `共 ${[...value].length.toLocaleString()} 字`;
+  // value.length is O(1); spreading a large string into an array on every keystroke is not.
+  if (countEl) countEl.textContent = `共 ${value.length.toLocaleString()} 字`;
 
   const eolEl = document.getElementById("es-eol");
-  if (eolEl) eolEl.textContent = value.includes("\r\n") ? "CRLF" : "LF";
+  if (eolEl) {
+    const eol = (currentDocData && currentDocData.eol) || (value.includes("\r\n") ? "CRLF" : "LF");
+    eolEl.textContent = eol;
+  }
+
+  const encEl = document.getElementById("es-encoding");
+  if (encEl) {
+    const label = typeof encodingLabel === "function" ? encodingLabel(currentDocData && currentDocData.encoding) : "";
+    encEl.textContent = label;
+    encEl.style.display = label ? "" : "none";
+  }
 
   const hintEl = document.getElementById("es-hint");
   if (hintEl) {
-    const isConv = !!(currentDocData && currentDocData.isConverted);
-    hintEl.textContent = isConv ? "转换视图 · 保存将另存为 .md" : "";
-    hintEl.style.display = isConv ? "" : "none";
+    let hint = "";
+    if (currentDocData && currentDocData.isImage) {
+      hint = "图片文件 · 仅查看";
+    } else if (currentDocData && currentDocData.isConverted) {
+      hint = "转换视图 · 保存将另存为 .md";
+    }
+    hintEl.textContent = hint;
+    hintEl.style.display = hint ? "" : "none";
   }
 
   const saveEl = document.getElementById("es-save");
@@ -531,20 +554,6 @@ function applyTextareaEdit(textarea, edit) {
   handleEditorInput();
 }
 
-function insertSnippet(prefix, suffix, placeholder = "文本") {
-  const textarea = document.getElementById("editor-textarea");
-  if (!textarea) return;
-  const edit = applyInlineWrap(
-    textarea.value,
-    textarea.selectionStart,
-    textarea.selectionEnd,
-    prefix,
-    suffix,
-    placeholder
-  );
-  applyTextareaEdit(textarea, edit);
-}
-
 function applyEditorAction(action, savedSelection = null) {
   const textarea = document.getElementById("editor-textarea");
   if (!textarea) return;
@@ -704,6 +713,16 @@ function initEditorEnhancements() {
     const end = textarea.selectionEnd;
     const cd = e.clipboardData;
     if (!cd) return;
+
+    // Screenshot / image clipboard: save under <docDir>/assets and insert a Markdown image.
+    const clipFiles = Array.from(cd.files || []);
+    const clipImage = clipFiles.find(f => (f.type || "").startsWith("image/"));
+    if (clipImage) {
+      e.preventDefault();
+      insertImageFile(clipImage);
+      return;
+    }
+
     const plain = cd.getData("text/plain") || "";
 
     if (end > start && /^https?:\/\/\S+$/i.test(plain.trim())) {
@@ -742,6 +761,51 @@ function initEditorEnhancements() {
       applyTextareaEdit(textarea, fallback);
     });
   });
+
+  // Dropping image files onto the editor imports them instead of opening a document.
+  textarea.addEventListener("dragover", (e) => {
+    const dt = e.dataTransfer;
+    if (dt && Array.from(dt.types || []).includes("Files")) {
+      e.preventDefault();
+      dt.dropEffect = "copy";
+    }
+  });
+  textarea.addEventListener("drop", (e) => {
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+    const img = Array.from(files).find(f =>
+      (f.type || "").startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(f.name || "")
+    );
+    if (!img) return;
+    e.preventDefault();
+    e.stopPropagation();
+    insertImageFile(img);
+  });
+}
+
+// insertImageFile uploads an image to the backend (stored under assets/) and inserts Markdown.
+async function insertImageFile(file) {
+  const textarea = document.getElementById("editor-textarea");
+  if (!textarea || !file) return;
+  if (currentDocData && currentDocData.isMemory) {
+    showToast("⚠️ 请先保存文档到磁盘，再插入图片");
+    return;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    const res = await rpcCall("doc.importImage", {
+      name: file.name || "image.png",
+      dataBase64: arrayBufferToBase64(buf)
+    });
+    const md = (res && res.markdown) || "";
+    if (!md) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    applyTextareaEdit(textarea, makeEditResult(textarea.value, start, end, md, start + md.length, start + md.length));
+    showToast("✓ 图片已插入: " + ((res && res.path) || ""));
+  } catch (err) {
+    showToast("❌ 插入图片失败: " + (err && err.message ? err.message : err));
+  }
 }
 
 async function autoFormatDocument() {
@@ -816,14 +880,21 @@ async function autoFormatDocument() {
 
 async function saveCurrentContent() {
   const textarea = document.getElementById("editor-textarea");
+  if (currentDocData && currentDocData.isImage) {
+    showToast("⚠️ 图片文件不支持文本保存");
+    return false;
+  }
   const content = (isEditorOpen && textarea) ? textarea.value : (currentDocData ? currentDocData.rawContent : "");
-  if (!content) {
+  // Blank tabs are valid documents: allow saving empty content once a document is open.
+  if (!content && !(currentDocData && currentDocData.hasFile)) {
     showToast("⚠️ 当前没有可保存的内容");
     return false;
   }
+  const encoding = (currentDocData && currentDocData.encoding) || "utf-8";
+  const eol = (currentDocData && currentDocData.eol) || "LF";
 
   try {
-    const data = await rpcCall("doc.save", { mode: "save", content });
+    const data = await rpcCall("doc.save", { mode: "save", content, encoding, eol });
     if (data.saved) {
       const savedKey = draftKeyForCurrent();
       isEditorDirty = false;
@@ -865,7 +936,16 @@ async function saveCurrentContent() {
 }
 
 async function saveAsMarkdown() {
+  await saveAsMarkdownWithEncoding("");
+}
+
+// saveAsMarkdownWithEncoding saves a copy as .md; empty encoding keeps the source encoding.
+async function saveAsMarkdownWithEncoding(encoding) {
   closeAllDropdowns();
+  if (currentDocData && currentDocData.isImage) {
+    showToast("⚠️ 图片文件不支持另存为 Markdown");
+    return;
+  }
   const textarea = document.getElementById("editor-textarea");
   const content = (isEditorOpen && textarea && textarea.value) ? textarea.value : (currentDocData ? currentDocData.rawContent : "");
   if (!content) {
@@ -874,10 +954,19 @@ async function saveAsMarkdown() {
   }
 
   const fname = currentDocData && currentDocData.filename ? currentDocData.filename : "document.md";
+  const targetEncoding = encoding || (currentDocData && currentDocData.encoding) || "utf-8";
+  const eol = (currentDocData && currentDocData.eol) || "LF";
   try {
-    const data = await rpcCall("doc.save", { mode: "saveAs", content, filename: fname });
+    const data = await rpcCall("doc.save", {
+      mode: "saveAs",
+      content,
+      filename: fname,
+      encoding: targetEncoding,
+      eol
+    });
     if (data.saved) {
-      showToast(`✓ 已另存为: ${data.path}`);
+      const label = encoding && typeof encodingLabel === "function" ? `（${encodingLabel(encoding)}）` : "";
+      showToast(`✓ 已另存为${label}: ${data.path}`);
     } else if (data.error) {
       showToast("❌ 另存为失败: " + data.error);
     }
@@ -888,15 +977,52 @@ async function saveAsMarkdown() {
 
 // --- In-Page Search & Replace (preview DOM or editor source) ---
 
+function currentSearchOpts() {
+  return { regex: searchOptionRegex, caseSensitive: searchOptionCase, wholeWord: searchOptionWord };
+}
+
+function refreshSearchOptionUI() {
+  const states = {
+    "search-opt-case": searchOptionCase,
+    "search-opt-regex": searchOptionRegex,
+    "search-opt-word": searchOptionWord,
+    "search-opt-scope": searchScope === "folder"
+  };
+  Object.keys(states).forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle("active", !!states[id]);
+    el.setAttribute("aria-pressed", String(!!states[id]));
+  });
+  const scopeBtn = document.getElementById("search-opt-scope");
+  if (scopeBtn) {
+    scopeBtn.textContent = searchScope === "folder" ? "📁" : "📄";
+    scopeBtn.title = searchScope === "folder" ? "文件夹搜索（点击切回当前文档）" : "当前文档（点击切换到文件夹搜索）";
+  }
+}
+
+function toggleSearchOption(kind) {
+  if (kind === "case") searchOptionCase = !searchOptionCase;
+  else if (kind === "regex") searchOptionRegex = !searchOptionRegex;
+  else if (kind === "word") searchOptionWord = !searchOptionWord;
+  else if (kind === "scope") searchScope = searchScope === "folder" ? "current" : "folder";
+  setSearchUIForMode();
+  const input = document.getElementById("search-input");
+  if (input && input.value.trim()) handleSearch(input.value);
+}
+
 function setSearchUIForMode() {
   const input = document.getElementById("search-input");
   const replaceRow = document.getElementById("search-replace-row");
   if (input) {
-    input.placeholder = searchMode === "editor" ? "在源码中查找..." : "在文档中查找...";
+    input.placeholder = searchScope === "folder"
+      ? "在文件夹中查找..."
+      : (searchMode === "editor" ? "在源码中查找..." : "在文档中查找...");
   }
   if (replaceRow) {
-    replaceRow.style.display = searchMode === "editor" ? "flex" : "none";
+    replaceRow.style.display = (searchMode === "editor" && searchScope !== "folder") ? "flex" : "none";
   }
+  refreshSearchOptionUI();
 }
 
 function openEditorReplace() {
@@ -905,6 +1031,7 @@ function openEditorReplace() {
   const input = document.getElementById("search-input");
   if (!container || !input) return;
   searchMode = "editor";
+  if (searchScope === "folder") searchScope = "current";
   setSearchUIForMode();
   container.classList.add("active");
   input.focus();
@@ -926,26 +1053,45 @@ function toggleSearch() {
   }
 }
 
+function hideSearchResults() {
+  const panel = document.getElementById("search-results-panel");
+  if (panel) {
+    panel.style.display = "none";
+    panel.innerHTML = "";
+  }
+}
+
 function closeSearch() {
   const container = document.getElementById("search-container");
   if (container) container.classList.remove("active");
   const replaceRow = document.getElementById("search-replace-row");
   if (replaceRow) replaceRow.style.display = "none";
+  hideSearchResults();
   clearSearchHighlights();
   editorSearchMatches = [];
   editorSearchIndex = -1;
 }
 
 function handleSearch(query) {
+  const q = String(query || "");
+  if (searchScope === "folder") {
+    runFolderSearch(q);
+    return;
+  }
+  hideSearchResults();
   if (searchMode === "editor") {
-    handleEditorSearch(query);
+    handleEditorSearch(q);
     return;
   }
   clearSearchHighlights();
-  query = query.trim();
+  const trimmed = q.trim();
   const countEl = document.getElementById("search-count");
-
-  if (!query) {
+  if (!trimmed) {
+    countEl.textContent = "0 / 0";
+    return;
+  }
+  const re = buildSearchRegex(trimmed, currentSearchOpts());
+  if (!re) {
     countEl.textContent = "0 / 0";
     return;
   }
@@ -953,8 +1099,7 @@ function handleSearch(query) {
   const content = document.getElementById("content");
   searchMatches = [];
   currentSearchIndex = -1;
-
-  highlightTextNodes(content, query);
+  highlightTextNodes(content, re);
 
   searchMatches = Array.from(content.querySelectorAll(".search-match"));
   if (searchMatches.length > 0) {
@@ -965,7 +1110,7 @@ function handleSearch(query) {
   }
 }
 
-function highlightTextNodes(element, query) {
+function highlightTextNodes(element, regex) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => {
       if (node.parentElement && (node.parentElement.tagName === "SCRIPT" || node.parentElement.classList.contains("search-match"))) {
@@ -975,31 +1120,33 @@ function highlightTextNodes(element, query) {
     }
   });
 
-  const nodesToReplace = [];
+  const nodes = [];
   while (walker.nextNode()) {
     const textNode = walker.currentNode;
-    if (textNode.nodeValue.toLowerCase().includes(query.toLowerCase())) {
-      nodesToReplace.push(textNode);
+    regex.lastIndex = 0;
+    if (regex.test(textNode.nodeValue)) {
+      nodes.push(textNode);
     }
   }
 
-  const regex = new RegExp(`(${escapeRegex(query)})`, "gi");
-  nodesToReplace.forEach(textNode => {
+  nodes.forEach(textNode => {
     const parent = textNode.parentNode;
     if (!parent) return;
-
+    const text = textNode.nodeValue;
     const frag = document.createDocumentFragment();
-    const parts = textNode.nodeValue.split(regex);
-    parts.forEach(part => {
-      if (part.toLowerCase() === query.toLowerCase()) {
-        const mark = document.createElement("mark");
-        mark.className = "search-match";
-        mark.textContent = part;
-        frag.appendChild(mark);
-      } else if (part) {
-        frag.appendChild(document.createTextNode(part));
-      }
-    });
+    const re = new RegExp(regex.source, regex.flags);
+    let last = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const mark = document.createElement("mark");
+      mark.className = "search-match";
+      mark.textContent = m[0];
+      frag.appendChild(mark);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
     parent.replaceChild(frag, textNode);
   });
 }
@@ -1017,6 +1164,7 @@ function clearSearchHighlights() {
 }
 
 function navigateSearch(direction) {
+  if (searchScope === "folder") return;
   if (searchMode === "editor") {
     if (editorSearchMatches.length === 0) return;
     editorSearchIndex += direction;
@@ -1056,15 +1204,20 @@ function handleEditorSearch(query) {
     countEl.textContent = "0 / 0";
     return;
   }
-  const haystack = textarea.value.toLowerCase();
-  const needle = q.toLowerCase();
-  let idx = 0;
+  const re = buildSearchRegex(q, currentSearchOpts());
+  if (!re) {
+    countEl.textContent = "0 / 0";
+    return;
+  }
+  const text = textarea.value;
   const limit = 5000;
-  while (editorSearchMatches.length < limit) {
-    const found = haystack.indexOf(needle, idx);
-    if (found === -1) break;
-    editorSearchMatches.push({ start: found, end: found + q.length });
-    idx = found + Math.max(1, needle.length);
+  let m;
+  while ((m = re.exec(text)) !== null && editorSearchMatches.length < limit) {
+    if (m[0].length === 0) {
+      re.lastIndex++;
+      continue;
+    }
+    editorSearchMatches.push({ start: m.index, end: m.index + m[0].length });
   }
   if (editorSearchMatches.length > 0) {
     editorSearchIndex = 0;
@@ -1086,6 +1239,7 @@ function focusEditorMatch() {
 }
 
 function replaceCurrentMatch() {
+  if (searchScope === "folder") return;
   if (searchMode !== "editor") return;
   const textarea = document.getElementById("editor-textarea");
   const searchInput = document.getElementById("search-input");
@@ -1094,10 +1248,23 @@ function replaceCurrentMatch() {
   const q = searchInput.value.trim();
   if (!q || editorSearchMatches.length === 0) return;
   if (editorSearchIndex < 0) editorSearchIndex = 0;
+  const opts = currentSearchOpts();
+  const re = buildSearchRegex(q, opts);
+  if (!re) return;
   const m = editorSearchMatches[editorSearchIndex];
+  const matched = textarea.value.slice(m.start, m.end);
   const replacement = replaceInput ? replaceInput.value : "";
-  const caret = m.start + replacement.length;
-  applyTextareaEdit(textarea, makeEditResult(textarea.value, m.start, m.end, replacement, caret, caret));
+  let rep = replacement;
+  if (opts.regex) {
+    try {
+      const single = new RegExp(re.source, re.flags.replace("g", ""));
+      rep = matched.replace(single, replacement);
+    } catch (e) {
+      rep = replacement;
+    }
+  }
+  const caret = m.start + rep.length;
+  applyTextareaEdit(textarea, makeEditResult(textarea.value, m.start, m.end, rep, caret, caret));
   handleEditorSearch(q);
   if (editorSearchMatches.length > 0) {
     const nextIdx = editorSearchMatches.findIndex(x => x.start >= caret);
@@ -1108,6 +1275,7 @@ function replaceCurrentMatch() {
 }
 
 function replaceAllMatches() {
+  if (searchScope === "folder") return;
   if (searchMode !== "editor") return;
   const textarea = document.getElementById("editor-textarea");
   const searchInput = document.getElementById("search-input");
@@ -1115,30 +1283,181 @@ function replaceAllMatches() {
   if (!textarea || !searchInput) return;
   const q = searchInput.value.trim();
   if (!q) return;
+  const opts = currentSearchOpts();
+  const re = buildSearchRegex(q, opts);
+  if (!re) {
+    showToast("⚠️ 正则表达式无效");
+    return;
+  }
   const replacement = replaceInput ? replaceInput.value : "";
   const text = textarea.value;
-  const lower = text.toLowerCase();
-  const needle = q.toLowerCase();
-  let out = "";
-  let last = 0;
-  let idx = 0;
+  let out;
   let count = 0;
-  while (true) {
-    const found = lower.indexOf(needle, idx);
-    if (found === -1) break;
-    out += text.slice(last, found) + replacement;
-    last = found + q.length;
-    idx = found + Math.max(1, needle.length);
-    count++;
+  if (opts.regex) {
+    const found = text.match(re);
+    count = found ? found.length : 0;
+    out = text.replace(re, replacement);
+  } else {
+    out = text.replace(re, () => {
+      count++;
+      return replacement;
+    });
   }
   if (count === 0) {
     showToast("没有可替换的匹配");
     return;
   }
-  out += text.slice(last);
   applyTextareaEdit(textarea, makeEditResult(text, 0, text.length, out, out.length, out.length));
   handleEditorSearch(q);
   showToast(`✓ 已替换 ${count} 处`);
+}
+
+// --- Cross-file (folder) search ---
+
+async function runFolderSearch(query) {
+  const q = String(query || "").trim();
+  const countEl = document.getElementById("search-count");
+  const panel = document.getElementById("search-results-panel");
+  const mySeq = ++folderSearchSeq;
+  clearSearchHighlights();
+  editorSearchMatches = [];
+  editorSearchIndex = -1;
+  if (!panel) return;
+  if (!q || (currentDocData && currentDocData.isMemory)) {
+    hideSearchResults();
+    if (countEl) countEl.textContent = "0 / 0";
+    return;
+  }
+  const opts = currentSearchOpts();
+  if (opts.regex && !buildSearchRegex(q, opts)) {
+    hideSearchResults();
+    if (countEl) countEl.textContent = "0 / 0";
+    return;
+  }
+  panel.style.display = "flex";
+  panel.innerHTML = `<div class="search-result-empty">正在搜索文件夹…</div>`;
+  try {
+    const res = await rpcCall("search.files", {
+      query: q,
+      regex: opts.regex,
+      caseSensitive: opts.caseSensitive,
+      wholeWord: opts.wholeWord
+    });
+    if (mySeq !== folderSearchSeq) return;
+    const results = (res && res.results) || [];
+    if (countEl) countEl.textContent = `${results.length}${res && res.truncated ? "+" : ""} 条`;
+    if (results.length === 0) {
+      panel.innerHTML = `<div class="search-result-empty">未找到匹配内容</div>`;
+      return;
+    }
+    panel.innerHTML = results.map((r, idx) => `
+      <button type="button" class="search-result-item" data-result-idx="${idx}" title="${escapeHtml(r.path)}">
+        <span class="search-result-file">${escapeHtml(r.file)}:${r.line}</span>
+        <span class="search-result-text">${escapeHtml(r.text || "")}</span>
+      </button>
+    `).join("") + (res && res.truncated ? `<div class="search-result-empty">结果过多，仅显示前 ${results.length} 条</div>` : "");
+    panel.dataset.results = JSON.stringify(results);
+    if (!panel.dataset.bound) {
+      panel.dataset.bound = "1";
+      panel.addEventListener("click", (e) => {
+        const btn = e.target.closest(".search-result-item[data-result-idx]");
+        if (!btn) return;
+        let list = [];
+        try { list = JSON.parse(panel.dataset.results || "[]"); } catch (err) {}
+        const hit = list[Number(btn.getAttribute("data-result-idx"))];
+        if (hit) openSearchResult(hit);
+      });
+    }
+  } catch (err) {
+    if (mySeq !== folderSearchSeq) return;
+    panel.innerHTML = `<div class="search-result-empty">${escapeHtml((err && err.message) || "搜索失败")}</div>`;
+  }
+}
+
+async function openSearchResult(hit) {
+  if (!hit || !hit.path) return;
+  closeSearch();
+  if (typeof stashActiveTabState === "function") stashActiveTabState();
+  try {
+    await rpcCall("doc.open", { mode: "path", path: hit.path });
+    await loadFile(false);
+    if (!isEditorOpen) {
+      isEditorOpen = true;
+      editorMode = "split";
+      applyEditorLayout();
+    }
+    gotoEditorLine(hit.line || 1, hit.col || 1);
+  } catch (err) {
+    showToast("❌ 打开搜索结果失败: " + (err && err.message ? err.message : err));
+  }
+}
+
+function gotoEditorLine(line, col) {
+  const textarea = document.getElementById("editor-textarea");
+  if (!textarea) return;
+  const lines = textarea.value.split("\n");
+  const lineIdx = Math.max(0, Math.min((Number(line) || 1) - 1, lines.length - 1));
+  let pos = 0;
+  for (let i = 0; i < lineIdx; i++) pos += lines[i].length + 1;
+  pos += Math.max(0, Math.min((Number(col) || 1) - 1, (lines[lineIdx] || "").length));
+  textarea.focus();
+  textarea.setSelectionRange(pos, pos);
+  const lh = typeof editorLineHeightPx === "function" ? editorLineHeightPx(textarea) : 23;
+  textarea.scrollTop = Math.max(0, (lineIdx - 3) * lh);
+  if (typeof updateEditorStatus === "function") updateEditorStatus();
+}
+
+// --- Launch parameters (forwarded from CLI via URL query) ---
+
+async function applyLaunchParams() {
+  const params = new URLSearchParams(location.search);
+  const zoom = parseFloat(params.get("zoom") || "");
+  if (Number.isFinite(zoom) && zoom >= 0.5 && zoom <= 3) {
+    document.documentElement.style.zoom = String(zoom);
+  }
+  const wantNew = params.get("new") === "1";
+  const wantEdit = params.get("edit") === "1";
+  const goto = params.get("goto") || "";
+  const find = params.get("find") || "";
+
+  if (wantNew) {
+    if (typeof newBlankTab === "function") await newBlankTab();
+  } else if (wantEdit && currentDocData && currentDocData.hasFile && !currentDocData.isImage) {
+    if (!isEditorOpen) {
+      isEditorOpen = true;
+      editorMode = "split";
+      applyEditorLayout();
+    }
+    const ta = document.getElementById("editor-textarea");
+    if (ta) ta.focus();
+  }
+
+  if (goto && currentDocData && currentDocData.hasFile && !currentDocData.isImage) {
+    if (!isEditorOpen) {
+      isEditorOpen = true;
+      editorMode = "split";
+      applyEditorLayout();
+    }
+    const m = String(goto).match(/^(\d+)(?::(\d+))?$/);
+    if (m) gotoEditorLine(Number(m[1]), Number(m[2] || 1));
+  }
+
+  if (find) {
+    const sc = document.getElementById("search-container");
+    const input = document.getElementById("search-input");
+    if (sc && input) {
+      searchMode = (isEditorOpen && editorMode === "only") ? "editor" : "preview";
+      if (searchScope === "folder") searchScope = "current";
+      setSearchUIForMode();
+      sc.classList.add("active");
+      input.value = find;
+      handleSearch(find);
+    }
+  }
+
+  if (location.search) {
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
 }
 
 // --- Dropdown & Recent Files Menu ---
@@ -1298,27 +1617,6 @@ function showConfirmDialog({ title, message, buttons }) {
   return new Promise(resolve => {
     confirmResolver = resolve;
   });
-}
-
-async function confirmDiscardEditorChanges() {
-  if (!isEditorDirty) return true;
-  const choice = await showConfirmDialog({
-    title: "有未保存的修改",
-    message: "切换文档前要保存当前修改吗？",
-    buttons: [
-      { id: "save", label: "💾 保存并切换", variant: "primary" },
-      { id: "discard", label: "不保存" },
-      { id: "cancel", label: "取消" }
-    ]
-  });
-  if (choice === "save") {
-    return await saveCurrentContent();
-  }
-  if (choice === "discard") {
-    isEditorDirty = false;
-    return true;
-  }
-  return false;
 }
 
 async function openRecentPath(path) {

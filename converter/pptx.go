@@ -63,7 +63,7 @@ func PptxToMarkdown(r io.ReaderAt, size int64) (string, error) {
 		}
 
 		for _, line := range lines {
-			sb.WriteString( fmt.Sprintf("- %s\n", line))
+			sb.WriteString(fmt.Sprintf("- %s\n", line))
 		}
 		sb.WriteString("\n---\n\n")
 	}

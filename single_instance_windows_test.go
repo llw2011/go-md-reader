@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -23,5 +24,16 @@ func TestAcquireNamedMutexDetectsAlreadyExists(t *testing.T) {
 	}
 	if primary2 {
 		t.Fatalf("expected second acquireNamedMutex on %s to report primary2=false", name)
+	}
+}
+
+func TestReadyEventSignalsWait(t *testing.T) {
+	if waitForInstanceReady(60 * time.Millisecond) {
+		t.Fatalf("expected wait to time out before signal")
+	}
+	signalInstanceReady()
+	defer releaseInstanceReady()
+	if !waitForInstanceReady(time.Second) {
+		t.Fatalf("expected wait to observe signaled ready event")
 	}
 }

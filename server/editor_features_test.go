@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,6 +92,66 @@ func TestHTMLToMarkdownRPC(t *testing.T) {
 	out := res.(HTMLToMarkdownResponse)
 	if !out.OK || !strings.Contains(out.Markdown, "# Title") || !strings.Contains(out.Markdown, "**world**") || !strings.Contains(out.Markdown, "https://example.com") {
 		t.Fatalf("unexpected markdown output: %q", out.Markdown)
+	}
+}
+
+func TestOpenContentModeAllowsBlankDocument(t *testing.T) {
+	srv := newTestServer(t, "")
+	res, err := srv.OpenDocument(OpenRequest{Mode: "content", Name: "未命名草稿.md", Content: ""})
+	if err != nil {
+		t.Fatalf("blank document open failed: %v", err)
+	}
+	if !res.OK || !res.Opened {
+		t.Fatalf("expected blank document to open, got %+v", res)
+	}
+	doc := srv.GetFile()
+	if !doc.HasFile || !doc.IsMemory || doc.Filename != "未命名草稿.md" {
+		t.Fatalf("unexpected blank document state: %+v", doc)
+	}
+}
+
+func TestScrollPositionsSanitizedAndPrefsCloned(t *testing.T) {
+	st := newUIPrefsStore(filepath.Join(t.TempDir(), "ui_prefs.json"))
+
+	small := map[string]int{
+		"  ":                     5,
+		strings.Repeat("x", 600): 10,
+		"neg.md":                 -7,
+		"ok.md":                  42,
+	}
+	prefs := st.applyPatch(prefsPatch{ScrollPositions: &small})
+	if len(prefs.ScrollPositions) != 2 {
+		t.Fatalf("expected blank/overlong keys dropped, got %+v", prefs.ScrollPositions)
+	}
+	if prefs.ScrollPositions["neg.md"] != 0 {
+		t.Fatalf("expected negative scroll clamped to 0, got %d", prefs.ScrollPositions["neg.md"])
+	}
+	if prefs.ScrollPositions["ok.md"] != 42 {
+		t.Fatalf("expected ok.md preserved, got %+v", prefs.ScrollPositions)
+	}
+
+	big := map[string]int{}
+	for i := 0; i < 400; i++ {
+		big[fmt.Sprintf("file-%d.md", i)] = i
+	}
+	prefsBig := st.applyPatch(prefsPatch{ScrollPositions: &big})
+	if len(prefsBig.ScrollPositions) != maxScrollPositionEntries {
+		t.Fatalf("expected map bounded to %d entries, got %d", maxScrollPositionEntries, len(prefsBig.ScrollPositions))
+	}
+
+	// Mutating the returned copy must not leak into the store.
+	prefsBig.ScrollPositions["mutated.md"] = 99
+	if _, ok := st.get().ScrollPositions["mutated.md"]; ok {
+		t.Fatalf("applyPatch returned a shared map")
+	}
+}
+
+func TestFileExceedsReadLimit(t *testing.T) {
+	if fileExceedsReadLimit(maxReadableFileBytes) {
+		t.Fatalf("exact limit should be allowed")
+	}
+	if !fileExceedsReadLimit(maxReadableFileBytes + 1) {
+		t.Fatalf("size above limit should be rejected")
 	}
 }
 

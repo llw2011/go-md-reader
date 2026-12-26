@@ -30,7 +30,10 @@ func ApplyAndRestart(staged StagedUpdate, currentExe, openDocPath string) error 
 	if _, err := os.Stat(staged.FilePath); err != nil {
 		return fmt.Errorf("未找到已下载的更新文件: %w", err)
 	}
-	if staged.SHA256 != "" {
+	if strings.TrimSpace(staged.SHA256) == "" {
+		return fmt.Errorf("更新包缺少完整性校验信息，已中止安装")
+	}
+	{
 		actualSHA, _, err := computeFileDigest(staged.FilePath)
 		if err != nil {
 			return fmt.Errorf("读取更新包校验失败: %w", err)

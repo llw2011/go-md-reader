@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go-md-reader/paths"
 )
 
 // AddonFile pins an individual asset belonging to a curated MIT addon by path and SHA-256.
@@ -128,11 +130,7 @@ func DefaultCatalog() []AddonSpec {
 // NewManager creates an Addon Manager rooted at %LOCALAPPDATA%\GoMarkdownReader\addons (when rootDir is empty).
 func NewManager(rootDir, cdnBaseURL string, catalog []AddonSpec) *Manager {
 	if rootDir == "" {
-		localApp := os.Getenv("LOCALAPPDATA")
-		if localApp == "" {
-			localApp = os.TempDir()
-		}
-		rootDir = filepath.Join(localApp, "GoMarkdownReader", "addons")
+		rootDir = filepath.Join(paths.DataDir(), "addons")
 	}
 	if cdnBaseURL == "" {
 		cdnBaseURL = "https://cdn.jsdelivr.net/npm"
@@ -284,7 +282,10 @@ func (m *Manager) Install(ctx context.Context, id string, onProgress func(Instal
 	m.mu.Lock()
 	st := m.loadState()
 	delete(st.Disabled, id)
-	_ = m.saveState(st)
+	if err := m.saveState(st); err != nil {
+		m.mu.Unlock()
+		return AddonStatus{}, fmt.Errorf("保存扩展状态失败: %w", err)
+	}
 	m.mu.Unlock()
 
 	report("ready", len(spec.Files), totalBytes)

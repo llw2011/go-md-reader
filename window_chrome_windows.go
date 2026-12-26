@@ -9,31 +9,31 @@ import (
 )
 
 const (
-	winGwlWndProc                = -4
-	winWmSize                    = 0x0005
-	winSizeRestored              = 0
-	winSizeMaximized             = 2
-	winWmGetMinMaxInfo           = 0x0024
-	winWmClose                   = 0x0010
-	winWmNcCalcSize              = 0x0083
-	winWmNcActivate              = 0x0086
-	winWmNclButtonDown           = 0x00A1
-	winHtCaption                 = 2
-	winHtLeft                    = 10
-	winHtBottomRight             = 17
-	winSwMaximize                = 3
-	winSwMinimize                = 6
-	winSwRestore                 = 9
-	winSwpNoSize                 = 0x0001
-	winSwpNoMove                 = 0x0002
-	winSwpNoZOrder               = 0x0004
-	winSwpFrameChanged           = 0x0020
-	winMonitorDefaultToNearest   = 0x00000002
-	dwmwaUseImmersiveDarkMode    = 20
-	dwmwaWindowCornerPreference  = 33
-	dwmwcpRound                  = 2
-	minWindowTrackWidth          = 720
-	minWindowTrackHeight         = 460
+	winGwlWndProc               = -4
+	winWmSize                   = 0x0005
+	winSizeRestored             = 0
+	winSizeMaximized            = 2
+	winWmGetMinMaxInfo          = 0x0024
+	winWmClose                  = 0x0010
+	winWmNcCalcSize             = 0x0083
+	winWmNcActivate             = 0x0086
+	winWmNclButtonDown          = 0x00A1
+	winHtCaption                = 2
+	winHtLeft                   = 10
+	winHtBottomRight            = 17
+	winSwMaximize               = 3
+	winSwMinimize               = 6
+	winSwRestore                = 9
+	winSwpNoSize                = 0x0001
+	winSwpNoMove                = 0x0002
+	winSwpNoZOrder              = 0x0004
+	winSwpFrameChanged          = 0x0020
+	winMonitorDefaultToNearest  = 0x00000002
+	dwmwaUseImmersiveDarkMode   = 20
+	dwmwaWindowCornerPreference = 33
+	dwmwcpRound                 = 2
+	minWindowTrackWidth         = 720
+	minWindowTrackHeight        = 460
 )
 
 var (

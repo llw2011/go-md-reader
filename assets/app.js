@@ -16,7 +16,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof applyEditorLayout === "function") applyEditorLayout();
   if (typeof initContextMenu === "function") initContextMenu();
   if (typeof initTooltips === "function") initTooltips();
-  loadFile();
+  let restored = false;
+  if (typeof restoreSession === "function") {
+    try {
+      restored = await restoreSession();
+    } catch (e) {
+      restored = false;
+    }
+  }
+  if (!restored) {
+    await loadFile();
+  }
+  if (typeof applyLaunchParams === "function") {
+    try {
+      await applyLaunchParams();
+    } catch (e) {}
+  }
   renderRecentMenu();
   if (typeof rpcCall === "function") {
     rpcCall("ota.config.get").then(cfg => {
@@ -376,6 +391,9 @@ function initShortcuts() {
     if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       openFileDialog();
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      if (typeof newBlankTab === "function") newBlankTab();
     } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
       if (inEditorTextarea) return;
       e.preventDefault();

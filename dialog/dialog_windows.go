@@ -194,4 +194,3 @@ func SelectFolder(title string) (string, error) {
 
 	return syscall.UTF16ToString(pathBuf), nil
 }
-

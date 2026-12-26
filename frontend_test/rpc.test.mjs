@@ -133,6 +133,7 @@ test("describeLoadError maps known and unknown error kinds to user-friendly mess
   assert.equal(env.describeLoadError("notfound").title, "找不到这个文件");
   assert.equal(env.describeLoadError("denied").icon, "🔒");
   assert.equal(env.describeLoadError("parse").title, "文件内容无法显示");
+  assert.equal(env.describeLoadError("toolarge").title, "文件太大");
   assert.equal(env.describeLoadError("something-else").title, env.describeLoadError("").title);
 });
 

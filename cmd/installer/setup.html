@@ -305,7 +305,7 @@
         <div class="banner-sub">纯净本地运行 · 零外网请求 · 零后台进程 · 格式关联完全自主</div>
       </div>
     </div>
-    <div class="badge" id="version-badge">v2.5.0 正式版</div>
+    <div class="badge" id="version-badge">v2.6.0 正式版</div>
   </header>
 
   <!-- INSTALL CONFIG VIEW -->
@@ -407,10 +407,15 @@
   </footer>
 
   <script>
+    const SETUP_TOKEN = new URLSearchParams(location.search).get("t") || "";
+    function apiFetch(url, options = {}) {
+      const opts = { ...options, headers: { ...(options.headers || {}), "X-Setup-Token": SETUP_TOKEN } };
+      return fetch(url, opts);
+    }
     let setupInfo = null;
 
     window.addEventListener("DOMContentLoaded", async () => {
-      const res = await fetch("/api/info");
+      const res = await apiFetch("/api/info");
       setupInfo = await res.json();
 
       document.getElementById("install-dir").value = setupInfo.defaultDir || "";
@@ -463,7 +468,7 @@
     }
 
     async function browseFolder() {
-      const res = await fetch("/api/browse-folder", { method: "POST" });
+      const res = await apiFetch("/api/browse-folder", { method: "POST" });
       const data = await res.json();
       if (data.path) {
         let p = data.path;
@@ -491,7 +496,7 @@
       };
 
       try {
-        const res = await fetch("/api/install", {
+        const res = await apiFetch("/api/install", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
@@ -523,7 +528,7 @@
       btn.textContent = "⏳ 正在清理...";
 
       try {
-        const res = await fetch("/api/uninstall", { method: "POST" });
+        const res = await apiFetch("/api/uninstall", { method: "POST" });
         const data = await res.json();
         if (!res.ok || !data.ok) {
           alert("卸载提示: " + (data.error || "未知错误"));
@@ -548,11 +553,11 @@
     }
 
     async function launchApp() {
-      await fetch("/api/launch", { method: "POST" });
+      await apiFetch("/api/launch", { method: "POST" });
     }
 
     async function exitSetup() {
-      await fetch("/api/exit", { method: "POST" });
+      await apiFetch("/api/exit", { method: "POST" });
     }
   </script>
 </body>

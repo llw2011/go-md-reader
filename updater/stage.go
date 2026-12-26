@@ -135,6 +135,9 @@ func (m *Manager) downloadAndStageOnce(ctx context.Context, version string, asse
 	if asset.DownloadURL == "" {
 		return nil, fmt.Errorf("Release 资产缺少下载地址")
 	}
+	if strings.TrimSpace(asset.SHA256) == "" {
+		return nil, fmt.Errorf("更新资产缺少 SHA-256 校验信息，已中止下载")
+	}
 
 	dlClient := &http.Client{Timeout: 5 * time.Minute}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.DownloadURL, nil)
@@ -207,15 +210,12 @@ func (m *Manager) downloadAndStageOnce(ctx context.Context, version string, asse
 	report("verifying", written, written, 100, false)
 
 	actualSHA := hex.EncodeToString(hasher.Sum(nil))
-	verified := false
-	if asset.SHA256 != "" {
-		if !strings.EqualFold(actualSHA, asset.SHA256) {
-			_ = os.Remove(partFile)
-			report("error", written, written, 100, false)
-			return nil, fmt.Errorf("SHA-256 校验失败（期望 %s，实际 %s），已中止安装", asset.SHA256, actualSHA)
-		}
-		verified = true
+	if !strings.EqualFold(actualSHA, asset.SHA256) {
+		_ = os.Remove(partFile)
+		report("error", written, written, 100, false)
+		return nil, fmt.Errorf("SHA-256 校验失败（期望 %s，实际 %s），已中止安装", asset.SHA256, actualSHA)
 	}
+	verified := true
 
 	_ = os.Remove(targetFile)
 	if err := os.Rename(partFile, targetFile); err != nil {

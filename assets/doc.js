@@ -7,7 +7,10 @@ function stashActiveTabState() {
   if (!t) return;
   t.dirty = !!isEditorDirty;
   const ed = document.getElementById("editor-textarea");
-  if (ed && isEditorDirty) t.draftContent = ed.value;
+  if (ed && isEditorDirty) {
+    t.draftContent = ed.value;
+    if (typeof flushDraftSave === "function") flushDraftSave();
+  }
   const sc = document.getElementById("content-area");
   if (sc) t.scrollTop = sc.scrollTop;
 }
@@ -79,7 +82,48 @@ function renderTabBar() {
         <button type="button" class="tab-close-btn" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签" title="关闭标签 (Ctrl+W)">&times;</button>
       </div>
     `;
-  }).join("") + `<button type="button" class="tab-add-btn" data-onclick="${onclickAttr('openFileDialog', [])}" aria-label="打开新文档" title="打开文档 (Ctrl+O)">+</button>`;
+  }).join("") + `<button type="button" class="tab-add-btn" data-onclick="${onclickAttr('newBlankTab', [])}" aria-label="新建空白标签" title="新建空白标签 (Ctrl+N)">+</button>`;
+  scheduleSessionSave();
+}
+
+// newBlankTab opens a fresh empty unsaved tab and focuses the editor.
+async function newBlankTab() {
+  if (typeof stashActiveTabState === "function") stashActiveTabState();
+  const existingNames = openTabs.map(t => t.name);
+  const name = nextDraftTabName(existingNames);
+  const tab = {
+    id: "mem:" + (++tabSeq),
+    path: "",
+    name,
+    isMemory: true,
+    dirty: false,
+    draftContent: "",
+    rawContent: "",
+    scrollTop: 0
+  };
+  openTabs.push(tab);
+  activeTabId = tab.id;
+  renderTabBar();
+
+  try {
+    await rpcCall("doc.open", { mode: "content", name, content: "" });
+    await loadFile(false);
+    if (!isEditorOpen) {
+      isEditorOpen = true;
+      editorMode = "split";
+      applyEditorLayout();
+    }
+    const textarea = document.getElementById("editor-textarea");
+    if (textarea) {
+      textarea.value = "";
+      textarea.focus();
+      textarea.setSelectionRange(0, 0);
+      textarea.scrollTop = 0;
+    }
+    if (typeof updateEditorStatus === "function") updateEditorStatus();
+  } catch (err) {
+    showToast("❌ 新建标签失败: " + err.message);
+  }
 }
 
 async function switchTab(tabId) {
@@ -96,7 +140,7 @@ async function switchTab(tabId) {
     await rpcCall("doc.open", {
       mode: "content",
       name: target.name,
-      content: (target.dirty && target.draftContent) ? target.draftContent : (target.rawContent || "# ")
+      content: (target.dirty && target.draftContent) ? target.draftContent : (target.rawContent || "")
     });
     await loadFile(false);
   }
@@ -205,7 +249,7 @@ async function loadFile(preserveScroll = false) {
 
     currentDocData = data;
 
-    if (!data.hasFile) {
+    if (!data.hasFile) {
       previewGeneration++;
       isEditorDirty = false;
       isEditorOpen = false;
@@ -283,8 +327,14 @@ async function loadFile(preserveScroll = false) {
     }
     metaEl.textContent = metaText;
 
+    if (data.isImage) {
+      renderImageView(data);
+      loadSiblingFiles();
+      return;
+    }
+
     const isSameDiskFile = !prevIsMemory && !data.isMemory && prevPath !== "" && prevPath === data.filepath;
-    if (!isSameDiskFile) {
+    if (!isSameDiskFile) {
       previewGeneration++;
       isEditorDirty = false;
     }
@@ -352,6 +402,31 @@ async function loadFile(preserveScroll = false) {
     if (err && err.name === "AbortError") return;
     console.error("加载文件失败:", err);
   }
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / (1024 * 1024)).toFixed(2) + " MB";
+}
+
+// renderImageView shows image files in a read-only viewer; clicking opens the lightbox.
+function renderImageView(data) {
+  const contentEl = document.getElementById("content");
+  const tocCountEl = document.getElementById("toc-count");
+  const metaEl = document.getElementById("doc-meta");
+  lastRenderedHTML = "";
+  currentTOC = [];
+  renderTOC([]);
+  if (tocCountEl) tocCountEl.textContent = "0";
+  if (metaEl) metaEl.textContent = `🖼️ 图片 · ${formatFileSize(data.fileSize)}`;
+  contentEl.innerHTML = `<div class="image-viewer"><img class="image-viewer-img" src="${escapeHtml(data.imageUrl || "")}" alt="${escapeHtml(data.filename || "")}"></div>`;
+  const img = contentEl.querySelector(".image-viewer-img");
+  if (img) {
+    img.addEventListener("click", () => openLightbox(img.src));
+  }
+  if (typeof updateEditorStatus === "function") updateEditorStatus();
 }
 
 function renderDocumentHTML(htmlStr, tocItems) {
@@ -526,6 +601,15 @@ function getFileIcon(ext) {
     case ".json":
     case ".yaml":
     case ".yml": return "⚙️";
+    case ".png":
+    case ".jpg":
+    case ".jpeg":
+    case ".gif":
+    case ".webp":
+    case ".bmp":
+    case ".ico":
+    case ".svg":
+    case ".avif": return "🖼️";
     default: return "📄";
   }
 }
@@ -539,28 +623,29 @@ function filterSiblingFiles(query) {
 }
 
 let currentTOCNodes = [];
-let collapsedTOCIndices = new Set();
+// Fold state is keyed by heading anchor id so live-preview TOC rebuilds keep user folds.
+let collapsedTOCIds = new Set();
 let tocAllFolded = false;
 
 // Render Table of Contents
 function renderTOC(items) {
   const tocList = document.getElementById("toc-list");
   const foldAllBtn = document.getElementById("toc-fold-all-btn");
-  collapsedTOCIndices.clear();
-  tocAllFolded = false;
 
   if (!items || items.length === 0) {
     currentTOCNodes = [];
+    tocAllFolded = false;
     if (foldAllBtn) foldAllBtn.style.display = "none";
     tocList.innerHTML = `<li style="padding:15px; color:var(--text-muted); font-size:12px; text-align:center;">本文暂无标题大纲</li>`;
     return;
   }
 
   currentTOCNodes = computeTOCParents(items);
-  const anyCollapsible = currentTOCNodes.some(n => n.hasChildren);
+  const parents = currentTOCNodes.filter(n => n.hasChildren);
+  tocAllFolded = parents.length > 0 && parents.every(n => collapsedTOCIds.has(n.id));
   if (foldAllBtn) {
-    foldAllBtn.style.display = anyCollapsible ? "" : "none";
-    foldAllBtn.textContent = "折叠";
+    foldAllBtn.style.display = parents.length > 0 ? "" : "none";
+    foldAllBtn.textContent = tocAllFolded ? "展开" : "折叠";
   }
 
   tocList.innerHTML = currentTOCNodes.map(node => `
@@ -573,6 +658,7 @@ function renderTOC(items) {
       </div>
     </li>
   `).join("");
+  applyTOCVisibility();
 }
 
 function applyTOCVisibility() {
@@ -583,7 +669,7 @@ function applyTOCVisibility() {
     const node = currentTOCNodes[idx];
     const foldBtn = row.querySelector(".toc-fold-btn");
     if (foldBtn) {
-      const isFolded = collapsedTOCIndices.has(idx);
+      const isFolded = !!(node && collapsedTOCIds.has(node.id));
       foldBtn.textContent = isFolded ? "▸" : "▾";
       foldBtn.setAttribute("aria-expanded", String(!isFolded));
     }
@@ -595,33 +681,38 @@ function applyTOCVisibility() {
     let p = node ? node.parentIndex : -1;
     let hidden = false;
     while (p !== -1) {
-      if (collapsedTOCIndices.has(p)) {
+      const parent = currentTOCNodes[p];
+      if (parent && collapsedTOCIds.has(parent.id)) {
         hidden = true;
         break;
       }
-      p = currentTOCNodes[p] ? currentTOCNodes[p].parentIndex : -1;
+      p = parent ? parent.parentIndex : -1;
     }
     row.style.display = hidden ? "none" : "";
   });
 }
 
 function toggleTOCFold(idx) {
-  if (collapsedTOCIndices.has(idx)) {
-    collapsedTOCIndices.delete(idx);
+  const node = currentTOCNodes[idx];
+  if (!node) return;
+  if (collapsedTOCIds.has(node.id)) {
+    collapsedTOCIds.delete(node.id);
   } else {
-    collapsedTOCIndices.add(idx);
+    collapsedTOCIds.add(node.id);
   }
+  tocAllFolded = false;
+  const btn = document.getElementById("toc-fold-all-btn");
+  if (btn) btn.textContent = "折叠";
   applyTOCVisibility();
 }
 
 function toggleAllTOCFold() {
+  const parents = currentTOCNodes.filter(n => n.hasChildren);
   if (!tocAllFolded) {
-    currentTOCNodes.forEach(n => {
-      if (n.hasChildren) collapsedTOCIndices.add(n.index);
-    });
+    parents.forEach(n => collapsedTOCIds.add(n.id));
     tocAllFolded = true;
   } else {
-    collapsedTOCIndices.clear();
+    parents.forEach(n => collapsedTOCIds.delete(n.id));
     tocAllFolded = false;
   }
   const btn = document.getElementById("toc-fold-all-btn");
@@ -634,7 +725,36 @@ function filterTOC(query) {
 }
 
 function scrollToHeading(e, id) {
-  e.preventDefault();
+  if (e) e.preventDefault();
+  // In edit modes, jump the source caret to the heading line instead of only scrolling preview.
+  if (typeof isEditorOpen !== "undefined" && isEditorOpen) {
+    const textarea = document.getElementById("editor-textarea");
+    if (textarea && typeof refreshEditorAnchors === "function") {
+      const anchors = refreshEditorAnchors(textarea.value);
+      const hit = anchors.find(a => a.id === id);
+      if (hit) {
+        const lines = textarea.value.split("\n");
+        const lineIdx = Math.max(0, Math.min(hit.line, lines.length - 1));
+        let pos = 0;
+        for (let i = 0; i < lineIdx; i++) pos += lines[i].length + 1;
+        textarea.focus();
+        textarea.setSelectionRange(pos, pos);
+        const lh = typeof editorLineHeightPx === "function" ? editorLineHeightPx(textarea) : 23;
+        textarea.scrollTop = Math.max(0, (lineIdx - 2) * lh);
+        if (typeof updateEditorStatus === "function") updateEditorStatus();
+        if (typeof editorMode !== "undefined" && editorMode === "split") {
+          const target = document.getElementById(id);
+          const scroller = document.getElementById("content-area");
+          if (target && scroller && typeof offsetTopWithin === "function") {
+            scroller.scrollTop = Math.max(0, offsetTopWithin(target, scroller) - 16);
+          }
+        }
+        history.replaceState(null, null, `#${id}`);
+        updateActiveTOC(id);
+        return;
+      }
+    }
+  }
   const target = document.getElementById(id);
   if (target) {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -755,5 +875,160 @@ function renderWelcomeRecent() {
   }
 
   markMissingRecent(container);
+}
+
+// --- Session persistence (tabs + view mode) ---
+
+let sessionSaveTimer = null;
+
+function buildSessionSnapshot() {
+  const tabs = (typeof openTabs !== "undefined" ? openTabs : []).slice(0, 50).map(t => ({
+    id: t.id,
+    path: t.path || "",
+    name: t.name || "",
+    isMemory: !!t.isMemory,
+    dirty: !!t.dirty
+  }));
+  return {
+    version: 1,
+    tabs,
+    activeTabId: typeof activeTabId !== "undefined" ? activeTabId : "",
+    editorOpen: !!isEditorOpen,
+    editorMode: typeof editorMode !== "undefined" ? editorMode : "split"
+  };
+}
+
+function scheduleSessionSave() {
+  if (typeof rpcCall !== "function") return;
+  if (sessionSaveTimer) clearTimeout(sessionSaveTimer);
+  sessionSaveTimer = setTimeout(saveSessionNow, 400);
+}
+
+async function saveSessionNow() {
+  sessionSaveTimer = null;
+  try {
+    await rpcCall("session.save", { data: buildSessionSnapshot() });
+  } catch (e) {}
+}
+
+// restoreSession rebuilds tabs and view mode from the last session. Returns true when it
+// loaded the active tab (so the caller skips the default loadFile).
+async function restoreSession() {
+  let res;
+  try {
+    res = await rpcCall("session.load");
+  } catch (e) {
+    return false;
+  }
+  if (!res || !res.exists || !res.data) return false;
+  const sess = res.data;
+  if (!sess || !Array.isArray(sess.tabs) || sess.tabs.length === 0) return false;
+
+  let currentData = null;
+  try {
+    currentData = await rpcCall("doc.get");
+  } catch (e) {}
+
+  const tabs = [];
+  let maxMemSeq = 0;
+  for (const t of sess.tabs) {
+    if (!t || !t.id || !t.name) continue;
+    const id = String(t.id);
+    const isMemory = !!t.isMemory;
+    const path = t.path || "";
+    if (!isMemory && !path) continue;
+    const tab = {
+      id,
+      path,
+      name: String(t.name),
+      isMemory,
+      // Disk tabs reload from disk; unsaved edits are offered back via the draft prompt.
+      dirty: isMemory ? !!t.dirty : false,
+      draftContent: "",
+      rawContent: "",
+      scrollTop: 0
+    };
+    if (isMemory) {
+      const m = id.match(/^mem:(\d+)$/);
+      if (m) maxMemSeq = Math.max(maxMemSeq, Number(m[1]));
+    }
+    tabs.push(tab);
+  }
+  if (tabs.length === 0) return false;
+
+  tabSeq = Math.max(tabSeq, maxMemSeq);
+  openTabs = tabs;
+
+  const backendPath = currentData && currentData.hasFile && !currentData.isMemory ? currentData.filepath : "";
+  let active = null;
+  if (backendPath) {
+    active = tabs.find(t => !t.isMemory && t.path === backendPath);
+    if (!active) {
+      active = {
+        id: "path:" + backendPath,
+        path: backendPath,
+        name: currentData.filename || backendPath,
+        isMemory: false,
+        dirty: false,
+        draftContent: "",
+        rawContent: "",
+        scrollTop: 0
+      };
+      tabs.push(active);
+    }
+  } else {
+    active = tabs.find(t => t.id === sess.activeTabId) || tabs[0];
+  }
+
+  if (sess.editorOpen) {
+    isEditorOpen = true;
+    editorMode = sess.editorMode === "only" ? "only" : "split";
+  } else {
+    isEditorOpen = false;
+  }
+  activeTabId = active.id;
+  renderTabBar();
+  if (typeof applyEditorLayout === "function") applyEditorLayout();
+
+  if (!active.isMemory && active.path) {
+    try {
+      await rpcCall("doc.open", { mode: "path", path: active.path });
+    } catch (e) {
+      openTabs = [];
+      activeTabId = "";
+      renderTabBar();
+      return false;
+    }
+    await loadFile(false);
+    return true;
+  }
+
+  // Memory tab: restore its auto-saved draft content if any.
+  let content = "";
+  const key = typeof draftKeyForTab === "function" ? draftKeyForTab(active) : "";
+  if (key) {
+    try {
+      const d = await rpcCall("draft.load", { key });
+      if (d && d.exists) content = d.content || "";
+    } catch (e) {}
+  }
+  try {
+    await rpcCall("doc.open", { mode: "content", name: active.name, content });
+  } catch (e) {
+    openTabs = [];
+    activeTabId = "";
+    renderTabBar();
+    return false;
+  }
+  await loadFile(false);
+  if (active.dirty && content) {
+    const textarea = document.getElementById("editor-textarea");
+    if (textarea) textarea.value = content;
+    isEditorDirty = true;
+    markActiveTabDirty(true, content);
+    if (typeof schedulePreviewRender === "function") schedulePreviewRender();
+    if (typeof updateEditorStatus === "function") updateEditorStatus();
+  }
+  return true;
 }
 

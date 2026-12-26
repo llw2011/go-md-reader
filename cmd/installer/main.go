@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/rand"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -92,6 +94,11 @@ func main() {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 
+	// Per-launch token scopes the setup UI and its privileged API to this wizard session only.
+	tokenBytes := make([]byte, 16)
+	_, _ = rand.Read(tokenBytes)
+	token := hex.EncodeToString(tokenBytes)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -169,8 +176,20 @@ func main() {
 		requestWindowExit(80 * time.Millisecond)
 	})
 
+	authHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorized := r.Header.Get("X-Setup-Token") == token
+		if !authorized && r.URL.Path == "/" && r.URL.Query().Get("t") == token {
+			authorized = true
+		}
+		if !authorized {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+
 	go func() {
-		_ = http.Serve(ln, mux)
+		_ = http.Serve(ln, authHandler)
 	}()
 
 	title := fmt.Sprintf("Go Markdown Reader %s 安装向导", updater.CurrentVersion)
@@ -196,7 +215,7 @@ func main() {
 		return
 	}
 
-	wvWindow.Navigate(fmt.Sprintf("http://127.0.0.1:%d/", port))
+	wvWindow.Navigate(fmt.Sprintf("http://127.0.0.1:%d/?t=%s", port, token))
 	wvWindow.Run()
 	wvWindow.Destroy()
 	_ = os.RemoveAll(wvData)

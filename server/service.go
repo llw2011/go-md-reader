@@ -68,6 +68,28 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 			}
 			return OKResponse{OK: true}, nil
 		})
+	case "session.save":
+		return callTyped(rawParams, func(req SessionSaveRequest) (OKResponse, error) {
+			if err := s.session.Save([]byte(req.Data)); err != nil {
+				return OKResponse{}, err
+			}
+			return OKResponse{OK: true}, nil
+		})
+	case "session.load":
+		return callNoArg(func() (SessionLoadResponse, error) {
+			data, exists, err := s.session.Load()
+			if err != nil {
+				return SessionLoadResponse{}, err
+			}
+			if !exists || len(data) == 0 {
+				return SessionLoadResponse{OK: true, Exists: false}, nil
+			}
+			return SessionLoadResponse{OK: true, Exists: true, Data: json.RawMessage(data)}, nil
+		})
+	case "doc.importImage":
+		return callTyped(rawParams, s.ImportImage)
+	case "search.files":
+		return callTyped(rawParams, s.SearchFiles)
 	case "doc.open":
 		return callTyped(rawParams, s.OpenDocument)
 	case "doc.save":

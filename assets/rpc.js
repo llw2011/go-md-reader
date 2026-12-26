@@ -3,7 +3,7 @@ let currentDocData = null;
 let currentTOC = [];
 let lastScrollPos = 0;
 let searchMatches = [];
-let currentSearchIndex = -1;
+let currentSearchIndex = -1;
 let isEditorOpen = false;
 let isEditorDirty = false;
 let lightboxZoom = 1;
@@ -124,6 +124,12 @@ function describeLoadError(kind) {
         icon: "⚠️",
         title: "文件内容无法显示",
         desc: "文件可能已损坏，或格式暂不支持。"
+      };
+    case "toolarge":
+      return {
+        icon: "📦",
+        title: "文件太大",
+        desc: "超过 64 MB 的文档暂不支持直接打开。"
       };
     default:
       return {
@@ -644,4 +650,46 @@ function computeLineCol(text, pos) {
     }
   }
   return { line, col: p - lastNl };
+}
+
+// nextDraftTabName picks a unique display name for a newly created blank tab.
+function nextDraftTabName(existingNames) {
+  const names = new Set(Array.isArray(existingNames) ? existingNames : []);
+  const base = "未命名草稿";
+  if (!names.has(base + ".md")) return base + ".md";
+  for (let i = 2; i < 1000; i++) {
+    const candidate = base + " " + i + ".md";
+    if (!names.has(candidate)) return candidate;
+  }
+  return base + " " + names.size + ".md";
+}
+
+// encodingLabel maps canonical encoding ids to compact status-bar labels.
+function encodingLabel(enc) {
+  switch (String(enc || "").toLowerCase()) {
+    case "utf-8": return "UTF-8";
+    case "utf-8-bom": return "UTF-8 BOM";
+    case "utf-16le": return "UTF-16 LE";
+    case "utf-16be": return "UTF-16 BE";
+    case "gb18030":
+    case "gbk":
+    case "gb2312": return "GBK";
+    default: return "";
+  }
+}
+
+// buildSearchRegex compiles a query into a global RegExp honoring search options.
+// Returns null when the query is empty or the regular expression is invalid.
+function buildSearchRegex(query, opts = {}) {
+  const q = String(query == null ? "" : query);
+  if (!q.trim()) return null;
+  let pattern = q;
+  if (!opts.regex) pattern = escapeRegex(q);
+  if (opts.wholeWord) pattern = `\\b(?:${pattern})\\b`;
+  const flags = "g" + (opts.caseSensitive ? "" : "i");
+  try {
+    return new RegExp(pattern, flags);
+  } catch (e) {
+    return null;
+  }
 }

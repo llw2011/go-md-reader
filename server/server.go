@@ -30,6 +30,7 @@ type Server struct {
 	addons          *addons.Manager
 	uiPrefs         *uiPrefsStore
 	drafts          *draftStore
+	session         *sessionStore
 	mu              sync.RWMutex
 	currentFilePath string
 	currentDir      string
@@ -73,6 +74,7 @@ func New(assets embed.FS, initialFile string) (*Server, error) {
 		addons:   addons.NewManager("", "", nil),
 		uiPrefs:  newUIPrefsStore(""),
 		drafts:   newDraftStore(""),
+		session:  newSessionStore(""),
 		nonce:    nonce,
 		listener: ln,
 		port:     port,

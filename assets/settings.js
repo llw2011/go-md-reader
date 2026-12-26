@@ -543,6 +543,7 @@ let cmdPaletteActiveIdx = 0;
 function buildCommandPaletteItems() {
   const items = [
     { id: "open", title: "📂 打开文档", keywords: "open file dakai", hint: "Ctrl+O", run: () => openFileDialog() },
+    { id: "new", title: "📝 新建空白标签", keywords: "new blank tab xinjian biaoqian", hint: "Ctrl+N", run: () => newBlankTab() },
     { id: "sidebar", title: "📑 展开 / 收起侧栏", keywords: "sidebar outline celiang dagang", hint: "Ctrl+B", run: () => toggleSidebar() },
     { id: "editor", title: "✏️ 编辑 / 源码分屏", keywords: "edit markdown bianji", hint: "Ctrl+E", run: () => toggleEditor() },
     { id: "format", title: "✨ 一键自动排版", keywords: "format paiban", hint: "Ctrl+Shift+F", run: () => autoFormatDocument() },

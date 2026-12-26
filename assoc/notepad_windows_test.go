@@ -61,3 +61,23 @@ func TestNormalizeNotepadArgs(t *testing.T) {
 		}
 	})
 }
+
+func TestIsOurCommandMatchesOnlyOurBinaryOrProxyFlag(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want bool
+	}{
+		{`"C:/Apps/GoMarkdownReader/go-md-reader.exe" --notepad-proxy`, true},
+		{`"C:/Program Files/GoMarkdownReader/go-md-reader.exe"`, true},
+		{`"C:/Apps/go-md-reader.exe" --notepad-proxy "C:/docs/a.txt"`, true},
+		{`"C:/Other/renamed.exe" --notepad-proxy`, true},
+		{`"C:/Evil/not-go-md-reader.exe"`, false},
+		{`"C:/Windows/System32/notepad.exe"`, false},
+		{``, false},
+	}
+	for _, tc := range cases {
+		if got := isOurCommand(tc.cmd); got != tc.want {
+			t.Errorf("isOurCommand(%q) = %v, want %v", tc.cmd, got, tc.want)
+		}
+	}
+}

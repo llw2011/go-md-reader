@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+
+	"go-md-reader/paths"
 )
 
 // RecentFileEntry represents a recently opened document in persistent UI preferences.
@@ -47,15 +50,7 @@ type uiPrefsStore struct {
 }
 
 func defaultUIPrefsPath() string {
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			appData = filepath.Join(home, "AppData", "Roaming")
-		} else {
-			appData = os.TempDir()
-		}
-	}
-	return filepath.Join(appData, "GoMarkdownReader", "ui_prefs.json")
+	return filepath.Join(paths.ConfigDir(), "ui_prefs.json")
 }
 
 func newUIPrefsStore(filePath string) *uiPrefsStore {
@@ -123,13 +118,37 @@ func (st *uiPrefsStore) loadLocked() {
 	}
 	st.prefs.RecentFiles = loaded.RecentFiles
 	if loaded.ScrollPositions != nil {
-		st.prefs.ScrollPositions = loaded.ScrollPositions
+		st.prefs.ScrollPositions = sanitizeScrollPositions(loaded.ScrollPositions)
 	}
 }
 
-func (st *uiPrefsStore) get() UIPrefs {
-	st.mu.Lock()
-	defer st.mu.Unlock()
+const (
+	maxScrollPositionEntries = 200
+	maxScrollPositionKeyLen  = 512
+)
+
+// sanitizeScrollPositions bounds the persisted scroll map so oversized payloads from the
+// frontend cannot bloat ui_prefs.json or slow startup.
+func sanitizeScrollPositions(src map[string]int) map[string]int {
+	out := make(map[string]int, len(src))
+	for k, v := range src {
+		key := strings.TrimSpace(k)
+		if key == "" || len(key) > maxScrollPositionKeyLen {
+			continue
+		}
+		if v < 0 {
+			v = 0
+		}
+		out[key] = v
+		if len(out) >= maxScrollPositionEntries {
+			break
+		}
+	}
+	return out
+}
+
+// cloneLocked returns a deep copy of the current prefs; callers must hold st.mu.
+func (st *uiPrefsStore) cloneLocked() UIPrefs {
 	out := st.prefs
 	if st.prefs.RecentFiles != nil {
 		out.RecentFiles = append([]RecentFileEntry(nil), st.prefs.RecentFiles...)
@@ -139,6 +158,12 @@ func (st *uiPrefsStore) get() UIPrefs {
 		out.ScrollPositions[k] = v
 	}
 	return out
+}
+
+func (st *uiPrefsStore) get() UIPrefs {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.cloneLocked()
 }
 
 func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
@@ -174,7 +199,7 @@ func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
 		st.prefs.RecentFiles = append([]RecentFileEntry(nil), list...)
 	}
 	if p.ScrollPositions != nil {
-		st.prefs.ScrollPositions = *p.ScrollPositions
+		st.prefs.ScrollPositions = sanitizeScrollPositions(*p.ScrollPositions)
 	}
 	if p.ScrollPath != nil && *p.ScrollPath != "" && p.ScrollTop != nil {
 		if st.prefs.ScrollPositions == nil {
@@ -193,7 +218,7 @@ func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
 	}
 
 	_ = st.saveLocked()
-	return st.prefs
+	return st.cloneLocked()
 }
 
 func (st *uiPrefsStore) saveLocked() error {

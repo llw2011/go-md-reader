@@ -35,6 +35,9 @@ function loadSandbox() {
     findEditorAnchor: get("findEditorAnchor"),
     computeLineCol: get("computeLineCol"),
     applySmartEnter: get("applySmartEnter"),
+    nextDraftTabName: get("nextDraftTabName"),
+    buildSearchRegex: get("buildSearchRegex"),
+    encodingLabel: get("encodingLabel"),
     plain
   };
 }
@@ -131,4 +134,53 @@ test("computeLineCol returns 1-based line and column", () => {
   assert.deepEqual(env.plain(env.computeLineCol("abc\ndef", 4)), { line: 2, col: 1 });
   assert.deepEqual(env.plain(env.computeLineCol("abc\ndef", 6)), { line: 2, col: 3 });
   assert.deepEqual(env.plain(env.computeLineCol("", 0)), { line: 1, col: 1 });
+});
+
+test("nextDraftTabName assigns unique blank-tab names", () => {
+  const env = loadSandbox();
+  assert.equal(env.nextDraftTabName([]), "未命名草稿.md");
+  assert.equal(env.nextDraftTabName(["notes.md"]), "未命名草稿.md");
+  assert.equal(env.nextDraftTabName(["未命名草稿.md"]), "未命名草稿 2.md");
+  assert.equal(env.nextDraftTabName(["未命名草稿.md", "未命名草稿 2.md"]), "未命名草稿 3.md");
+  assert.equal(env.nextDraftTabName(["未命名草稿 2.md"]), "未命名草稿.md");
+});
+
+test("buildSearchRegex honors literal, case, whole-word and regex options", () => {
+  const env = loadSandbox();
+  assert.equal(env.buildSearchRegex("   "), null);
+  assert.equal(env.buildSearchRegex(null), null);
+
+  const literal = env.buildSearchRegex("a.b");
+  assert.equal(literal.flags, "gi");
+  assert.equal(literal.test("xa.by"), true);
+  assert.equal(literal.test("xaXby"), false);
+
+  const cs = env.buildSearchRegex("Hello", { caseSensitive: true });
+  assert.equal(cs.flags, "g");
+  assert.equal(cs.test("hello"), false);
+  assert.equal(cs.test("Hello"), true);
+
+  const ci = env.buildSearchRegex("hello");
+  assert.equal(ci.test("HELLO"), true);
+
+  const word = env.buildSearchRegex("cat", { wholeWord: true });
+  assert.equal(word.test("concatenate"), false);
+  assert.equal(word.test("a cat!"), true);
+
+  const re = env.buildSearchRegex("w(or|orld)", { regex: true });
+  assert.equal(re.test("world"), true);
+  assert.equal(env.buildSearchRegex("(", { regex: true }), null);
+});
+
+test("encodingLabel maps backend encodings to display labels", () => {
+  const env = loadSandbox();
+  assert.equal(env.encodingLabel("utf-8"), "UTF-8");
+  assert.equal(env.encodingLabel("UTF-8-BOM"), "UTF-8 BOM");
+  assert.equal(env.encodingLabel("utf-16le"), "UTF-16 LE");
+  assert.equal(env.encodingLabel("utf-16be"), "UTF-16 BE");
+  assert.equal(env.encodingLabel("gb18030"), "GBK");
+  assert.equal(env.encodingLabel("gbk"), "GBK");
+  assert.equal(env.encodingLabel("gb2312"), "GBK");
+  assert.equal(env.encodingLabel(""), "");
+  assert.equal(env.encodingLabel(null), "");
 });

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"unsafe"
+
+	"go-md-reader/paths"
 )
 
 type Config struct {
@@ -41,11 +43,7 @@ var (
 )
 
 func prefsPath() string {
-	localApp := os.Getenv("LOCALAPPDATA")
-	if localApp == "" {
-		localApp = os.TempDir()
-	}
-	return filepath.Join(localApp, "GoMarkdownReader", "tray.json")
+	return filepath.Join(paths.DataDir(), "tray.json")
 }
 
 func loadPrefs() prefs {

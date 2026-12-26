@@ -88,6 +88,36 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 		})
 	case "doc.importImage":
 		return callTyped(rawParams, s.ImportImage)
+	case "workspace.open":
+		return callNoArg(s.OpenWorkspaceDialog)
+	case "workspace.set":
+		return callTyped(rawParams, s.SetWorkspacePath)
+	case "fs.tree":
+		return callTyped(rawParams, s.GetWorkspaceTree)
+	case "history.list":
+		return callTyped(rawParams, func(req HistoryListRequest) (HistoryListResponse, error) {
+			path := req.Path
+			if path == "" {
+				s.mu.RLock()
+				path = s.currentFilePath
+				s.mu.RUnlock()
+			}
+			return HistoryListResponse{OK: true, Items: s.history.List(path)}, nil
+		})
+	case "history.get":
+		return callTyped(rawParams, func(req HistoryGetRequest) (HistoryGetResponse, error) {
+			path := req.Path
+			if path == "" {
+				s.mu.RLock()
+				path = s.currentFilePath
+				s.mu.RUnlock()
+			}
+			content, err := s.history.Get(path, req.ID)
+			if err != nil {
+				return HistoryGetResponse{}, err
+			}
+			return HistoryGetResponse{OK: true, ID: req.ID, Content: content}, nil
+		})
 	case "search.files":
 		return callTyped(rawParams, s.SearchFiles)
 	case "doc.open":

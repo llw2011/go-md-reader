@@ -38,7 +38,17 @@ function loadSandbox() {
     nextDraftTabName: get("nextDraftTabName"),
     buildSearchRegex: get("buildSearchRegex"),
     encodingLabel: get("encodingLabel"),
-    plain
+    countWritingStats: get("countWritingStats"),
+    computeTypewriterScroll: get("computeTypewriterScroll"),
+    countCodeLines: get("countCodeLines"),
+    sortTabsPinnedFirst: get("sortTabsPinnedFirst"),
+    computeTabReorder: get("computeTabReorder"),
+    buildDissolveParticles: get("buildDissolveParticles"),
+    buildSparkleParticles: get("buildSparkleParticles"),
+    stepParticles: get("stepParticles"),
+    expApproach: get("expApproach"),
+    classifyToastTone: get("classifyToastTone"),
+    gmrSeededRandom: get("gmrSeededRandom"),    plain
   };
 }
 
@@ -183,4 +193,75 @@ test("encodingLabel maps backend encodings to display labels", () => {
   assert.equal(env.encodingLabel("gb2312"), "GBK");
   assert.equal(env.encodingLabel(""), "");
   assert.equal(env.encodingLabel(null), "");
+});
+
+test("countWritingStats counts CJK characters and Latin words", () => {
+  const env = loadSandbox();
+  assert.deepEqual(env.plain(env.countWritingStats("你好世界 hello world")), {
+    chars: 16,
+    nonSpace: 14,
+    words: 6,
+    readMinutes: 1
+  });
+  assert.deepEqual(env.plain(env.countWritingStats("")), {
+    chars: 0, nonSpace: 0, words: 0, readMinutes: 0
+  });
+  assert.equal(env.countWritingStats("word ".repeat(900).trim()).readMinutes, 3);
+});
+
+test("computeTypewriterScroll centers target line and clamps at zero", () => {
+  const env = loadSandbox();
+  assert.equal(env.computeTypewriterScroll(0, 20, 400), 0);
+  assert.equal(env.computeTypewriterScroll(20, 20, 400), 210);
+  assert.equal(env.computeTypewriterScroll(50, 0, 0), 50 * 23 - 200 + 11.5);
+});
+
+test("countCodeLines ignores trailing newline", () => {
+  const env = loadSandbox();
+  assert.equal(env.countCodeLines(""), 1);
+  assert.equal(env.countCodeLines("a\nb"), 2);
+  assert.equal(env.countCodeLines("a\nb\n"), 2);
+});
+
+test("sortTabsPinnedFirst and computeTabReorder keep stable order", () => {
+  const env = loadSandbox();
+  const tabs = [{ id: "a" }, { id: "b", pinned: true }, { id: "c", pinned: true }, { id: "d" }];
+  assert.deepEqual(env.plain(env.sortTabsPinnedFirst(tabs).map(t => t.id)), ["b", "c", "a", "d"]);
+  assert.deepEqual(env.plain(env.computeTabReorder(["a", "b", "c", "d"], "d", "b", false)), ["a", "d", "b", "c"]);
+  assert.deepEqual(env.plain(env.computeTabReorder(["a", "b", "c", "d"], "a", "c", true)), ["b", "c", "a", "d"]);
+  assert.deepEqual(env.plain(env.computeTabReorder(["a", "b"], "x", "b", false)), ["a", "b"]);
+});
+
+test("motion helpers: particles decay to zero and respect direction", () => {
+  const env = loadSandbox();
+  const rect = { left: 100, top: 50, width: 180, height: 32 };
+  const parts = env.buildDissolveParticles(rect, { seed: 123 });
+  assert.ok(parts.length > 50, "expected dense particle cloud");
+  assert.ok(parts.every(p => p.life > 0.4 && p.life < 0.9));
+  const first = parts[0];
+  const startX = first.x;
+  let alive = env.stepParticles([first], 0.05);
+  assert.ok(alive.length === 1 && alive[0].x > startX && alive[0].alpha < 1);
+  alive = env.stepParticles(alive, 5); // clamped to 0.05
+  assert.equal(alive.length, 1);
+  let pool = env.buildSparkleParticles(200, 100, { count: 20 });
+  for (let i = 0; i < 40 && pool.length; i++) pool = env.stepParticles(pool, 0.05);
+  assert.equal(pool.length, 0);
+});
+
+test("motion helpers: tone classification, expApproach convergence and seeded determinism", () => {
+  const env = loadSandbox();
+  assert.equal(env.classifyToastTone("❌ 保存失败"), "error");
+  assert.equal(env.classifyToastTone("⚠️ 注意"), "warn");
+  assert.equal(env.classifyToastTone("✓ 已保存: a.md"), "success");
+  assert.equal(env.classifyToastTone("正在加载…"), "progress");
+  assert.equal(env.classifyToastTone("普通提示"), "info");
+
+  const next = env.expApproach(0, 100, 20, 0.016);
+  assert.ok(next > 0 && next < 100);
+  assert.equal(env.expApproach(100, 100, 20, 0.016), 100);
+
+  const a = env.gmrSeededRandom(99);
+  const b = env.gmrSeededRandom(99);
+  assert.equal(a(), b());
 });

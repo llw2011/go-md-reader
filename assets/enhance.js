@@ -199,13 +199,17 @@ function enhanceCodeBlocks() {
     wrapBtn.addEventListener("click", () => {
       pre.classList.toggle("wrap-code");
       wrapBtn.textContent = pre.classList.contains("wrap-code") ? "单行" : "折行";
+      if (typeof applyCodeLineNumbers === "function") applyCodeLineNumbers();
     });
 
     const copyBtn = document.createElement("button");
     copyBtn.className = "code-btn";
     copyBtn.textContent = "复制";
     copyBtn.addEventListener("click", () => {
-      const textToCopy = code ? code.innerText : pre.innerText;
+      const textToCopy = code ? code.innerText : Array.from(pre.childNodes)
+        .filter(n => !(n.nodeType === 1 && (n.classList.contains("code-line-gutter") || n.classList.contains("code-actions") || n.classList.contains("code-lang-badge"))))
+        .map(n => n.textContent)
+        .join("");
       navigator.clipboard.writeText(textToCopy).then(() => {
         copyBtn.textContent = "已复制 ✓";
         copyBtn.classList.add("copied");

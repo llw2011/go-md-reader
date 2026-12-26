@@ -31,6 +31,8 @@ type Server struct {
 	uiPrefs         *uiPrefsStore
 	drafts          *draftStore
 	session         *sessionStore
+	history         *historyStore
+	workspaceRoot   string
 	mu              sync.RWMutex
 	currentFilePath string
 	currentDir      string
@@ -75,12 +77,18 @@ func New(assets embed.FS, initialFile string) (*Server, error) {
 		uiPrefs:  newUIPrefsStore(""),
 		drafts:   newDraftStore(""),
 		session:  newSessionStore(""),
+		history:  newHistoryStore(""),
 		nonce:    nonce,
 		listener: ln,
 		port:     port,
 	}
 
 	s.initWatcher()
+	if wd := s.uiPrefs.get().WorkspaceDir; wd != "" {
+		if info, err := os.Stat(wd); err == nil && info.IsDir() {
+			s.workspaceRoot = wd
+		}
+	}
 	if initialFile != "" {
 		s.SetCurrentFile(initialFile)
 	}

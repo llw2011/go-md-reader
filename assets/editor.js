@@ -50,6 +50,12 @@ function applyEditorLayout() {
   }
   document.body.classList.toggle("editor-split", isEditorOpen && editorMode === "split");
   document.body.classList.toggle("editor-only", isEditorOpen && editorMode === "only");
+  document.body.classList.toggle("editor-vertical", uiPrefsCache.editorSplitDir === "vertical");
+  if (btn) {
+    const lbl = btn.querySelector(".btn-label");
+    if (lbl) lbl.textContent = !isEditorOpen ? " 编辑" : (editorMode === "split" ? " 分屏" : " 纯编辑");
+    btn.setAttribute("data-tooltip", !isEditorOpen ? "进入分屏编辑 (Ctrl+E)" : (editorMode === "split" ? "当前：分屏模式，点击进入纯编辑 (Ctrl+E)" : "当前：纯编辑模式，点击回到阅读 (Ctrl+E)"));
+  }
   applyEditorSplitWidth();
 }
 
@@ -62,20 +68,22 @@ function initEditorSplitter() {
 
   let dragging = false;
   let pendingX = 0;
+  let pendingY = 0;
   let splitRaf = 0;
 
   const applyMove = () => {
     splitRaf = 0;
     if (!dragging) return;
-    const container = pane.closest(".app-container");
-    if (!container) return;
-    const paneRect = pane.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const left = paneRect.left;
-    const total = containerRect.right - left;
+    const wrapEl = pane.parentElement;
+    if (!wrapEl) return;
+    const isVertical = uiPrefsCache.editorSplitDir === "vertical";
+    const rect = wrapEl.getBoundingClientRect();
+    const total = isVertical ? rect.height : rect.width;
     if (total <= 0) return;
-    const width = Math.max(240, Math.min(pendingX - left, total - 260));
-    const pct = Math.round(Math.max(30, Math.min(70, (width / total) * 100)));
+    const rawSize = isVertical ? (pendingY - rect.top) : (pendingX - rect.left);
+    const minPx = isVertical ? 140 : 240;
+    const size = Math.max(minPx, Math.min(rawSize, total - minPx - 60));
+    const pct = Math.round(Math.max(30, Math.min(70, (size / total) * 100)));
     uiPrefsCache.editorSplit = pct;
     pane.style.flexBasis = pct + "%";
   };
@@ -83,6 +91,7 @@ function initEditorSplitter() {
   const onMove = (e) => {
     if (!dragging) return;
     pendingX = e.clientX;
+    pendingY = e.clientY;
     if (!splitRaf) splitRaf = requestAnimationFrame(applyMove);
   };
 
@@ -103,8 +112,10 @@ function initEditorSplitter() {
     if (e.button !== 0) return;
     e.preventDefault();
     dragging = true;
+    pendingX = e.clientX;
+    pendingY = e.clientY;
     splitter.classList.add("dragging");
-    document.body.style.cursor = "col-resize";
+    document.body.style.cursor = uiPrefsCache.editorSplitDir === "vertical" ? "row-resize" : "col-resize";
     document.body.style.userSelect = "none";
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -313,7 +324,17 @@ function updateEditorStatus() {
 
   const countEl = document.getElementById("es-count");
   // value.length is O(1); spreading a large string into an array on every keystroke is not.
-  if (countEl) countEl.textContent = `共 ${value.length.toLocaleString()} 字`;
+  if (countEl) {
+    const stats = countWritingStats(value);
+    countEl.textContent = `共 ${stats.words.toLocaleString()} 字`;
+    countEl.title = `总字符 ${stats.chars.toLocaleString()}（非空白 ${stats.nonSpace.toLocaleString()}）`;
+  }
+  const readTimeEl = document.getElementById("es-readtime");
+  if (readTimeEl) {
+    const stats = countWritingStats(value);
+    readTimeEl.textContent = stats.readMinutes > 0 ? `约 ${stats.readMinutes} 分钟` : "";
+    readTimeEl.title = "按每分钟约 400 字估算的写作阅读量";
+  }
 
   const eolEl = document.getElementById("es-eol");
   if (eolEl) {
@@ -401,8 +422,23 @@ function handleEditorInput() {
   const editorEl = document.getElementById("editor-textarea");
   markActiveTabDirty(true, editorEl ? editorEl.value : undefined);
   updateEditorStatus();
+  if (typeof maybeApplyTypewriter === "function") maybeApplyTypewriter();
+  if (typeof scheduleWritingFocus === "function") scheduleWritingFocus();
   scheduleDraftSave();
   schedulePreviewRender();
+}
+
+let editorSelectionBound = false;
+function initEditorSelectionTracking() {
+  if (editorSelectionBound) return;
+  editorSelectionBound = true;
+  document.addEventListener("selectionchange", () => {
+    const ta = document.getElementById("editor-textarea");
+    if (ta && document.activeElement === ta) {
+      updateEditorStatus();
+      scheduleWritingFocus();
+    }
+  });
 }
 
 // --- Draft auto-save / restore ---
@@ -924,6 +960,10 @@ async function saveCurrentContent() {
       }
       updateEditorStatus();
       showToast(`✓ 已保存: ${data.path}`);
+      if (typeof window !== "undefined" && window.__gmrMotion) {
+        const saveBtn = document.querySelector("#preview-header .btn-primary");
+        window.__gmrMotion.sparkleAtElement(saveBtn || document.getElementById("es-save"));
+      }
       loadFile(true);
       return true;
     } else if (data.error) {

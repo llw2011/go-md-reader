@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await initReadingPrefs();
   initWindowChrome();
   initDataEventDelegation();
+  if (window.__gmrMotion) window.__gmrMotion.init();
   initDragDrop();
   initShortcuts();
   initToolbarKeyboard();
@@ -14,6 +15,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof initEditorEnhancements === "function") initEditorEnhancements();
   if (typeof initEditorSplitter === "function") initEditorSplitter();
   if (typeof applyEditorLayout === "function") applyEditorLayout();
+  if (typeof initWorkspaceTree === "function") initWorkspaceTree();
+  if (typeof applyEditorPreferences === "function") applyEditorPreferences();
+  if (typeof initEditorSelectionTracking === "function") initEditorSelectionTracking();
   if (typeof initContextMenu === "function") initContextMenu();
   if (typeof initTooltips === "function") initTooltips();
   let restored = false;
@@ -30,6 +34,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (typeof applyLaunchParams === "function") {
     try {
       await applyLaunchParams();
+    } catch (e) {}
+  }
+  if (typeof maybeShowReleaseGuide === "function") {
+    try {
+      await maybeShowReleaseGuide({ restored });
     } catch (e) {}
   }
   renderRecentMenu();
@@ -317,6 +326,53 @@ function initDelegatedLists() {
         switchTab(tabItem.getAttribute("data-tab-id"));
       }
     });
+    if (!tabBarEl.dataset.dragBound) {
+      tabBarEl.dataset.dragBound = "1";
+      let dragTabId = "";
+      tabBarEl.addEventListener("dragstart", (e) => {
+        const item = e.target.closest(".tab-item[data-tab-id]");
+        if (!item) return;
+        dragTabId = item.getAttribute("data-tab-id");
+        item.classList.add("dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          try { e.dataTransfer.setData("text/plain", dragTabId); } catch (err) {}
+        }
+      });
+      tabBarEl.addEventListener("dragover", (e) => {
+        if (!dragTabId) return;
+        e.preventDefault();
+        const over = e.target.closest(".tab-item[data-tab-id]");
+        tabBarEl.querySelectorAll(".tab-item.drop-before, .tab-item.drop-after").forEach(el => el.classList.remove("drop-before", "drop-after"));
+        if (over && over.getAttribute("data-tab-id") !== dragTabId) {
+          const rect = over.getBoundingClientRect();
+          const after = (e.clientX - rect.left) > rect.width / 2;
+          over.classList.add(after ? "drop-after" : "drop-before");
+        }
+      });
+      tabBarEl.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const over = e.target.closest(".tab-item[data-tab-id]");
+        if (over && dragTabId) {
+          const targetId = over.getAttribute("data-tab-id");
+          const rect = over.getBoundingClientRect();
+          const after = (e.clientX - rect.left) > rect.width / 2;
+          if (typeof reorderOpenTabs === "function") reorderOpenTabs(dragTabId, targetId, after);
+        }
+        dragTabId = "";
+        tabBarEl.querySelectorAll(".tab-item").forEach(el => el.classList.remove("dragging", "drop-before", "drop-after"));
+      });
+      tabBarEl.addEventListener("dragend", () => {
+        dragTabId = "";
+        tabBarEl.querySelectorAll(".tab-item").forEach(el => el.classList.remove("dragging", "drop-before", "drop-after"));
+      });
+      tabBarEl.addEventListener("auxclick", (e) => {
+        // Middle-click closes unpinned tabs (browser-like convenience).
+        if (e.button !== 1) return;
+        const closeTarget = e.target.closest(".tab-item[data-tab-id]");
+        if (closeTarget) closeTab(closeTarget.getAttribute("data-tab-id"));
+      });
+    }
   }
 
   const contentEl = document.getElementById("content");
@@ -452,6 +508,7 @@ function initShortcuts() {
       if (typeof closeContextMenu === "function") closeContextMenu();
       if (typeof hideTooltip === "function") hideTooltip();
       closeConfirmDialog();
+      if (typeof closeHistoryModal === "function") closeHistoryModal();
       closeCommandPalette();
       closeShortcutsModal();
       closeSearch();

@@ -549,6 +549,16 @@ function buildCommandPaletteItems() {
     { id: "format", title: "✨ 一键自动排版", keywords: "format paiban", hint: "Ctrl+Shift+F", run: () => autoFormatDocument() },
     { id: "search", title: "🔍 页内查找文字", keywords: "find search sousuo", hint: "Ctrl+F", run: () => toggleSearch() },
     { id: "zen", title: "🧘 专注阅读模式", keywords: "zen focus zhuanzhu", hint: "F11", run: () => toggleZenMode() },
+    { id: "openFolder", title: "📁 打开文件夹工作区（文件树）", keywords: "folder tree workspace wenjianjia gongzuqu", hint: "侧栏", run: () => openWorkspaceFolder() },
+    { id: "history", title: "🕘 本地历史版本（回滚）", keywords: "history version snapshot lishi huigun", hint: "最多30份", run: () => showHistoryModal() },
+    { id: "pinTab", title: "📌 固定 / 取消固定当前标签", keywords: "pin tab ding gu", hint: "标签", run: () => activeTabId && toggleTabPin(activeTabId) },
+    { id: "wrap", title: "↩️ 切换编辑器软换行", keywords: "wrap soft ruanhuanhang", hint: "偏好", run: () => toggleEditorWrap() },
+    { id: "splitDir", title: "↕️ 切换左右 / 上下分屏", keywords: "vertical split fensping shangxia", hint: "偏好", run: () => toggleEditorSplitDirection() },
+    { id: "codeLines", title: "#️⃣ 切换代码块行号显示", keywords: "line numbers hanghao", hint: "偏好", run: () => toggleCodeLineNumbers() },
+    { id: "typewriter", title: "⌨️ 打字机模式（光标居中）", keywords: "typewriter daziji", hint: "偏好", run: () => toggleTypewriterMode() },
+    { id: "focusPara", title: "🎯 专注段落（淡化其他章节）", keywords: "focus paragraph zhuanzhu duanluo", hint: "偏好", run: () => toggleFocusParagraphMode() },
+    { id: "speak", title: "🔊 朗读选中文字 / 全文（再次执行停止）", keywords: "tts speak read aloud langdu", hint: "语音", run: () => toggleSpeakDocument() },
+    { id: "guide", title: "✨ 打开新功能导览", keywords: "guide tour welcome daolan xin gongneng", hint: "帮助", run: () => openReleaseGuideTab() },
     { id: "save", title: "💾 保存当前修改", keywords: "save baocun", hint: "Ctrl+S", run: () => saveCurrentContent() },
     { id: "saveAs", title: "💾 另存为 Markdown", keywords: "save as lingcunwei", hint: ".md", run: () => saveAsMarkdown() },
     { id: "exportHtml", title: "🌐 导出独立网页 (.html)", keywords: "export html daochu", hint: ".html", run: () => exportStandaloneHTML() },
@@ -715,8 +725,8 @@ function setContentWidth(widthId, save = true) {
 }
 
 function selectTheme(themeId) {
-  setTheme(themeId, true);
   closeAllDropdowns();
+  setTheme(themeId, true);
 }
 
 function cycleTheme() {
@@ -728,6 +738,20 @@ function cycleTheme() {
 }
 
 function setTheme(themeId, save = true) {
+  if (save && typeof window !== "undefined" && window.__gmrMotion && typeof window.__gmrMotion.themeTransition === "function") {
+    const btn = document.getElementById("theme-btn");
+    let origin = null;
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      origin = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    }
+    window.__gmrMotion.themeTransition(() => applyThemeNow(themeId, true), origin);
+    return;
+  }
+  applyThemeNow(themeId, save);
+}
+
+function applyThemeNow(themeId, save = true) {
   const found = THEMES.find(t => t.id === themeId) || THEMES[0];
   document.documentElement.setAttribute("data-theme", found.id);
   uiPrefsCache.theme = found.id;

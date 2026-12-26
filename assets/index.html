@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="assets/components.css">
   <link rel="stylesheet" href="assets/modals.css">
   <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/motion.css">
 </head>
 <body>
   <!-- Unified In-App Window Chrome (Custom Titlebar + Action Toolbar) -->
@@ -28,7 +29,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.6.0</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.0</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -226,8 +227,11 @@
       </div>
     </header>
 
-    <!-- Multi-Tab Document Bar -->
-    <div class="tab-bar" id="tab-bar" role="tablist" aria-label="已打开文档标签" style="display:none;"></div>
+    <!-- Multi-Tab Document Bar with liquid fusion layer -->
+    <div class="tab-bar-wrap" id="tab-bar-wrap">
+      <div class="liquid-track" id="liquid-track" aria-hidden="true"><span class="liquid-blob"></span><span class="liquid-blob"></span></div>
+      <div class="tab-bar" id="tab-bar" role="tablist" aria-label="已打开文档标签" style="display:none;"></div>
+    </div>
 
     <!-- Reading Progress Bar -->
     <div id="progress-bar"></div>
@@ -242,7 +246,7 @@
           📑 大纲 (<span id="toc-count">0</span>)
         </button>
         <button type="button" role="tab" aria-selected="false" class="sidebar-tab" id="tab-btn-files" data-onclick="[[&quot;switchSidebarTab&quot;,[&quot;files&quot;]]]">
-          📁 同目录 (<span id="files-count">0</span>)
+          📁 文件 (<span id="files-count">0</span>)
         </button>
       </div>
 
@@ -255,14 +259,28 @@
         <ul class="toc-list" id="toc-list"></ul>
       </div>
 
-      <!-- Panel 2: Same Folder Sibling Files -->
+      <!-- Panel 2: Same Folder Siblings & Workspace Tree -->
       <div class="sidebar-panel" id="panel-files">
-        <input type="text" class="toc-filter" placeholder="筛选同目录文件名..." data-oninput="[[&quot;filterSiblingFiles&quot;,[&quot;@value&quot;]]]">
-        <ul class="file-list" id="file-list"></ul>
+        <div class="files-view-bar">
+          <div class="appearance-seg files-view-seg">
+            <button type="button" class="appearance-seg-btn active" id="files-view-siblings-btn" data-onclick="[[&quot;switchFilesView&quot;,[&quot;siblings&quot;]]]">同目录</button>
+            <button type="button" class="appearance-seg-btn" id="files-view-tree-btn" data-onclick="[[&quot;switchFilesView&quot;,[&quot;tree&quot;]]]">文件树</button>
+          </div>
+          <button type="button" class="btn btn-compact" data-onclick="[[&quot;openWorkspaceFolder&quot;,[&quot;dialog&quot;]]]" title="选择文件夹作为工作区" data-tooltip="打开文件夹">📂 文件夹</button>
+        </div>
+        <div id="siblings-view">
+          <input type="text" class="toc-filter" placeholder="筛选同目录文件名..." data-oninput="[[&quot;filterSiblingFiles&quot;,[&quot;@value&quot;]]]">
+          <ul class="file-list" id="file-list"></ul>
+        </div>
+        <div id="tree-view" style="display:none;">
+          <div class="tree-root-bar" id="workspace-tree-root" title="工作区根目录">未选择工作区（默认当前文档目录）</div>
+          <ul class="workspace-tree" id="workspace-tree"></ul>
+        </div>
       </div>
     </aside>
     <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整侧栏宽度（双击重置）" title="拖动调整宽度（双击重置）"></div>
 
+    <div class="editor-content-wrap" id="editor-content-wrap">
     <!-- Split-Pane Live Markdown Editor -->
     <section class="editor-pane" id="editor-pane">
       <div class="editor-header">
@@ -337,6 +355,7 @@
         <span class="es-item" id="es-encoding"></span>
         <span class="es-item" id="es-eol">LF</span>
         <span class="es-item es-hint" id="es-hint"></span>
+        <span class="es-item" id="es-readtime"></span>
         <span class="es-item es-save" id="es-save"></span>
       </div>
     </section>
@@ -350,6 +369,28 @@
         <div class="preview-header-actions">
           <button type="button" class="btn btn-compact btn-primary" data-onclick="[[&quot;saveCurrentContent&quot;,[]]]" aria-label="保存修改" data-tooltip="保存修改" data-shortcut="Ctrl+S">💾<span class="preview-btn-label"> 保存</span></button>
           <button type="button" class="btn btn-compact" data-onclick="[[&quot;saveAsMarkdown&quot;,[]]]" aria-label="另存为新文件" data-tooltip="另存为新的 Markdown 文件">📥<span class="preview-btn-label preview-btn-secondary-label"> 另存为</span></button>
+          <button type="button" class="btn btn-compact" data-onclick="[[&quot;showHistoryModal&quot;,[]]]" aria-label="本地历史版本" data-tooltip="本地历史版本（每次保存自动留档，可回滚）">🕘<span class="preview-btn-label preview-btn-secondary-label"> 历史</span></button>
+          <div class="dropdown">
+            <button type="button" class="btn btn-compact" id="editor-pref-btn" aria-haspopup="menu" aria-expanded="false" data-onclick="[[&quot;toggleDropdown&quot;,[&quot;editor-pref-menu&quot;,&quot;@event&quot;]]]" data-tooltip="编辑与专注偏好">⚙<span class="preview-btn-label preview-btn-secondary-label"> 偏好</span> ▾</button>
+            <div class="dropdown-menu dropdown-right editor-pref-menu" id="editor-pref-menu" role="menu" aria-label="编辑与专注偏好">
+              <button type="button" class="pref-toggle-row" id="pref-editor-wrap" data-onclick="[[&quot;toggleEditorWrap&quot;,[]]]"><span>软换行</span><span class="pref-state">✓</span></button>
+              <button type="button" class="pref-toggle-row" id="pref-editor-splitdir" data-onclick="[[&quot;toggleEditorSplitDirection&quot;,[]]]"><span>上下分屏（默认左右）</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="pref-code-lines" data-onclick="[[&quot;toggleCodeLineNumbers&quot;,[]]]"><span>代码块显示行号</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="pref-typewriter" data-onclick="[[&quot;toggleTypewriterMode&quot;,[]]]"><span>打字机模式（光标居中）</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="pref-focus-para" data-onclick="[[&quot;toggleFocusParagraphMode&quot;,[]]]"><span>专注段落（淡化其他段落）</span><span class="pref-state"></span></button>
+              <div class="theme-pop-row editor-tab-size-row">
+                <span class="theme-pop-label">Tab 宽度</span>
+                <div class="appearance-seg">
+                  <button type="button" class="appearance-seg-btn" data-tabsize="2" data-onclick="[[&quot;setEditorTabSize&quot;,[2]]]">2</button>
+                  <button type="button" class="appearance-seg-btn" data-tabsize="4" data-onclick="[[&quot;setEditorTabSize&quot;,[4]]]">4</button>
+                  <button type="button" class="appearance-seg-btn" data-tabsize="8" data-onclick="[[&quot;setEditorTabSize&quot;,[8]]]">8</button>
+                </div>
+              </div>
+              <div class="editor-pref-sep"></div>
+              <button type="button" class="pref-toggle-row" data-onclick="[[&quot;closeAllDropdowns&quot;,[]],[&quot;toggleSpeakDocument&quot;,[]]]"><span>🔊 朗读选中 / 全文（再点停止）</span><span></span></button>
+              <button type="button" class="pref-toggle-row" data-onclick="[[&quot;closeAllDropdowns&quot;,[]],[&quot;openReleaseGuideTab&quot;,[]]]"><span>✨ 新功能导览</span><span></span></button>
+            </div>
+          </div>
           <span class="editor-tool-sep" aria-hidden="true"></span>
           <button type="button" class="btn btn-compact active" id="sync-scroll-btn" aria-pressed="true" aria-label="同步滚动" data-onclick="[[&quot;toggleScrollSync&quot;,[]]]" data-tooltip="开启 / 关闭左右同步滚动">🔗<span class="preview-btn-label preview-btn-secondary-label"> 同步滚动</span></button>
           <button type="button" class="btn btn-compact" data-onclick="[[&quot;closeEditor&quot;,[]]]" aria-label="回到阅读模式" data-tooltip="回到阅读模式" data-shortcut="Ctrl+E">✕<span class="preview-btn-label preview-btn-secondary-label"> 关闭分屏</span></button>
@@ -358,6 +399,7 @@
       <article class="markdown-body" id="content"></article>
       <button id="back-to-top" data-onclick="[[&quot;scrollToTop&quot;,[]]]" title="回到顶部">↑</button>
     </main>
+    </div>
   </div>
 
   <!-- Document Statistics Modal -->
@@ -453,7 +495,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.6.0</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.0</code></span>
       </div>
 
       <div class="ota-form-stack">
@@ -539,8 +581,22 @@
         <div class="shortcut-row"><span>快捷键说明</span><span class="shortcut-keys"><kbd>?</kbd></span></div>
         <div class="shortcut-row"><span>命令面板 / 专注阅读</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>F11</kbd></span></div>
         <div class="shortcut-row"><span>切换 / 关闭标签页</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd></span></div>
+        <div class="shortcut-row"><span>中键关闭标签 / 标签拖拽排序</span><span class="shortcut-keys"><kbd>中键</kbd> / 拖动标签</span></div>
+        <div class="shortcut-row"><span>历史版本 / 文件树 / 朗读</span><span class="shortcut-keys">预览区「历史·偏好」 / 侧栏「文件」</span></div>
         <div class="shortcut-row"><span>关闭弹窗 / 搜索栏</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Local File History Modal -->
+  <div class="modal-backdrop" id="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-modal-title" data-onclick="[[&quot;closeHistoryModal&quot;,[&quot;@event&quot;]]]">
+    <div class="stats-card stats-card-wide" data-onclick="[[&quot;@stopPropagation&quot;,[]]]">
+      <div class="stats-card-header">
+        <div class="stats-card-title" id="history-modal-title">🕘 本地历史版本</div>
+        <button type="button" class="stats-card-close" data-onclick="[[&quot;closeHistoryModal&quot;,[]]]" aria-label="关闭历史版本">&times;</button>
+      </div>
+      <div class="modal-subtitle" id="history-subtitle">每次保存自动保留快照（最多 30 份，内容相同不重复记录）。恢复后需在编辑器中保存才会写入文件。</div>
+      <div id="history-list" class="history-list"></div>
     </div>
   </div>
 
@@ -590,11 +646,28 @@
     </div>
   </div>
 
+  <!-- Liquid metaball SVG filter + Dynamic Island surface -->
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute; width:0; height:0; pointer-events:none;">
+    <defs>
+      <filter id="gmr-goo" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"></feGaussianBlur>
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 13 -4" result="goo"></feColorMatrix>
+        <feBlend in="SourceGraphic" in2="goo"></feBlend>
+      </filter>
+    </defs>
+  </svg>
+  <div id="dynamic-island" class="dynamic-island" role="status" aria-live="polite" aria-hidden="true">
+    <span class="di-orb" id="di-orb">✓</span>
+    <span class="di-text" id="di-text"></span>
+  </div>
+
   <script src="assets/rpc.js"></script>
+  <script src="assets/motion.js"></script>
   <script src="assets/doc.js"></script>
   <script src="assets/addons.js"></script>
   <script src="assets/enhance.js"></script>
   <script src="assets/editor.js"></script>
+  <script src="assets/workspace.js"></script>
   <script src="assets/settings.js"></script>
   <script src="assets/context_menu.js"></script>
   <script src="assets/app.js"></script>

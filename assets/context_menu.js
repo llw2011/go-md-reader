@@ -436,11 +436,12 @@
     const idx = typeof openTabs !== "undefined" ? openTabs.findIndex(t => t.id === tabId) : -1;
     const tab = idx >= 0 ? openTabs[idx] : null;
     const hasPath = !!(tab && !tab.isMemory && tab.path);
-    const hasOthers = typeof openTabs !== "undefined" && openTabs.length > 1;
-    const hasRight = typeof openTabs !== "undefined" && idx >= 0 && idx < openTabs.length - 1;
+    const hasOthers = typeof openTabs !== "undefined" && openTabs.some(t => t.id !== tabId && !t.pinned);
+    const hasRight = typeof openTabs !== "undefined" && openTabs.slice(idx + 1).some(t => !t.pinned);
 
     return [
       { label: "新建空白标签", icon: "＋", hint: "Ctrl+N", onSelect: () => newBlankTab() },
+      { label: tab && tab.pinned ? "取消固定标签" : "固定标签", icon: "📌", onSelect: () => toggleTabPin(tabId) },
       { type: "sep" },
       { label: "关闭当前标签", icon: "✕", hint: "Ctrl+W", onSelect: () => closeTab(tabId) },
       { label: "关闭其他标签", icon: "◫", disabled: !hasOthers, onSelect: () => closeOtherTabs(tabId) },

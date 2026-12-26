@@ -1,0 +1,610 @@
+/* ==========================================================================
+   GMR Motion & Surface Design Layer ("水 · 纸 · 镜" material language)
+   Loaded last so motion tokens and polish rules refine base theme surfaces.
+   Zero polling; decorative loops pause on prefers-reduced-motion.
+   ========================================================================== */
+
+@property --gmr-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: linear(0, 0.009, 0.035, 0.078, 0.135, 0.205, 0.285, 0.375, 0.475, 0.585, 0.7, 0.82, 0.94, 1.035, 1.08, 1.09, 1.06, 1.02, 1);
+  --ease-jelly: linear(0, 0.008, 0.032, 0.072, 0.125, 0.19, 0.265, 0.35, 0.45, 0.56, 0.68, 0.8, 0.92, 1.03, 1.11, 1.14, 1.12, 1.07, 1.01, 0.98, 0.985, 1.015, 1.01, 1);
+  --dur-fast: 150ms;
+  --dur-mid: 280ms;
+  --dur-slow: 520ms;
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --elev-2: 0 4px 12px -2px rgba(15, 23, 42, 0.1), 0 2px 4px -1px rgba(15, 23, 42, 0.06);
+  --elev-3: 0 18px 42px -12px rgba(15, 23, 42, 0.24), 0 4px 14px -4px rgba(15, 23, 42, 0.12);
+}
+
+@keyframes gmr-border-spin {
+  to { --gmr-angle: 360deg; }
+}
+
+/* --- 1. Jelly physics on buttons & interactive surfaces --- */
+
+.btn,
+.tab-add-btn,
+.sidebar-tab,
+.win-btn {
+  transition:
+    transform var(--dur-mid) var(--ease-jelly),
+    background-color 160ms ease,
+    background 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 220ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled),
+.tab-add-btn:active,
+.win-btn:active {
+  transform: translateY(1px) scale(0.92);
+  transition-duration: 80ms;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 20px -6px var(--accent-glow), inset 0 1px 0 var(--btn-highlight);
+}
+
+.btn.active {
+  transition: background-color 220ms ease, box-shadow 220ms ease, transform var(--dur-mid) var(--ease-jelly);
+}
+
+.tab-item {
+  position: relative;
+  z-index: 1;
+  transition: color 200ms ease, background-color 200ms ease, transform 260ms var(--ease-jelly);
+}
+
+.tab-item:active {
+  transform: scale(0.96);
+}
+
+.tab-dirty-dot {
+  box-shadow: 0 0 0 3px var(--accent-tint);
+  animation: gmr-dirty-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes gmr-dirty-breathe {
+  0%, 100% { box-shadow: 0 0 0 2px var(--accent-tint); }
+  50% { box-shadow: 0 0 0 4px var(--accent-tint); }
+}
+
+/* Tab pop-in on creation only (class applied imperatively so re-renders never replay it) */
+.tab-item.tab-enter {
+  animation: gmr-tab-settle 360ms var(--ease-spring);
+}
+
+@keyframes gmr-tab-settle {
+  from { opacity: 0; transform: translateY(5px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --- 2. Liquid fusion tab capsule (metaball goo layer) --- */
+
+.tab-bar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.tab-bar {
+  position: relative;
+}
+
+.liquid-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: url(#gmr-goo);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  z-index: 0;
+}
+
+.liquid-track.active {
+  opacity: 1;
+}
+
+.liquid-blob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 10px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 38%, var(--btn-bg-top)) 0%,
+    color-mix(in srgb, var(--accent) 28%, var(--btn-bg-bottom)) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  will-change: transform, width, height;
+}
+
+.tab-bar.liquid-ready .tab-item.active {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-color));
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.tab-item.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 20px;
+  height: 2.5px;
+  border-radius: 999px;
+  transform: translateX(-50%) scaleX(1);
+  background: linear-gradient(90deg, var(--accent-top), var(--accent));
+  opacity: 0.9;
+  transition: transform 320ms var(--ease-jelly), opacity 200ms ease;
+}
+
+.tab-bar:not(.liquid-ready) .tab-item.active::after {
+  transform: translateX(-50%) scaleX(0.6);
+}
+
+.tab-item:not(.active)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 20px;
+  height: 2.5px;
+  border-radius: 999px;
+  transform: translateX(-50%) scaleX(0);
+  opacity: 0;
+  background: var(--accent);
+  transition: transform 260ms var(--ease-jelly), opacity 180ms ease;
+}
+
+/* + button liquid molecule dots */
+.tab-add-btn {
+  position: relative;
+  transition: transform 300ms var(--ease-jelly), background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+.tab-add-btn:hover {
+  transform: rotate(90deg) scale(1.1);
+  color: var(--accent);
+  border-color: var(--accent-tint);
+  background: var(--accent-tint);
+}
+
+/* --- 3. Dynamic Island notification surface --- */
+
+.dynamic-island {
+  position: fixed;
+  top: 88px;
+  left: 50%;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(500px, 84vw);
+  padding: 7px 16px 7px 8px;
+  border-radius: 999px;
+  background: rgba(15, 18, 28, 0.94);
+  color: #f8fafc;
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow:
+    0 16px 40px -12px rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transform: translate(-50%, 0);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition:
+    width 310ms var(--ease-smooth),
+    opacity 200ms ease,
+    visibility 200ms,
+    box-shadow 300ms ease;
+  font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+.dynamic-island.visible {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.di-orb {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(135deg, #6366f1, #3b82f6);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: background 240ms ease, box-shadow 240ms ease;
+}
+
+.dynamic-island[data-tone="success"] .di-orb {
+  background: linear-gradient(135deg, #34d399, #16a34a);
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+
+.dynamic-island[data-tone="error"] .di-orb {
+  background: linear-gradient(135deg, #f87171, #dc2626);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+}
+
+.dynamic-island[data-tone="warn"] .di-orb {
+  background: linear-gradient(135deg, #fbbf24, #d97706);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+}
+
+.dynamic-island[data-tone="progress"] .di-orb {
+  animation: gmr-orb-rotate 1.1s linear infinite;
+}
+
+@keyframes gmr-orb-rotate {
+  to { transform: rotate(360deg); }
+}
+
+.di-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Existing stack container kept for fallback only */
+#toast-container {
+  pointer-events: none;
+}
+
+/* Particle canvas & mirror sweep layers */
+#gmr-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3200;
+}
+
+.mirror-sweep {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 32vw;
+  pointer-events: none;
+  z-index: 2900;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 28%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(147, 197, 253, 0.18) 60%,
+    transparent 100%
+  );
+}
+
+/* View Transition base resets (driven by WAAPI in motion.js) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+
+/* --- 4. Flowing aurora border (流光边框) --- */
+
+.editor-pane {
+  position: relative;
+}
+
+.editor-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  background: conic-gradient(
+    from var(--gmr-angle),
+    transparent 0deg,
+    transparent 55deg,
+    var(--accent) 120deg,
+    #38bdf8 160deg,
+    var(--accent) 190deg,
+    transparent 250deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: opacity 400ms ease;
+}
+
+body.editor-split .editor-pane::before,
+body.editor-only .editor-pane::before {
+  opacity: 0.72;
+  animation: gmr-border-spin 10s linear infinite;
+}
+
+.editor-pane:focus-within::before {
+  opacity: 1;
+  animation-duration: 4.2s;
+}
+
+/* Search container subtle aurora edge */
+.search-container {
+  border-radius: 12px;
+}
+.search-container.active {
+  box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.22), 0 0 0 1.5px var(--accent-tint), 0 0 24px -6px var(--accent-glow);
+  transition: box-shadow 320ms ease;
+}
+
+.cmd-card {
+  box-shadow: var(--elev-3), 0 0 0 1px var(--border-color);
+}
+
+/* --- 5. Spatial fold (空间折叠): sidebar origami & TOC fold --- */
+
+.sidebar {
+  transform-origin: left center;
+  transition:
+    margin-left 340ms var(--ease-smooth),
+    transform 360ms var(--ease-smooth),
+    opacity 260ms ease,
+    box-shadow 340ms ease;
+}
+
+.sidebar.hidden {
+  transform: perspective(1000px) rotateY(-42deg) translateX(-24px) scale(0.94);
+  opacity: 0.1;
+  box-shadow: inset -40px 0 60px -24px rgba(0, 0, 0, 0.4);
+}
+
+#panel-toc,
+#panel-files {
+  animation: gmr-panel-in 280ms var(--ease-smooth);
+}
+
+@keyframes gmr-panel-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.toc-row {
+  overflow: hidden;
+  max-height: 44px;
+  box-sizing: border-box;
+  transition:
+    max-height 280ms var(--ease-smooth),
+    opacity 220ms ease,
+    transform 280ms var(--ease-smooth);
+}
+
+.toc-row > .toc-entry {
+  margin-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.toc-row.toc-collapsed {
+  max-height: 0;
+  opacity: 0;
+  transform: translateX(-10px) scaleY(0.85);
+  pointer-events: none;
+}
+
+.toc-fold-btn {
+  transition: transform 260ms var(--ease-spring), background 160ms ease, color 160ms ease;
+}
+
+.toc-item {
+  position: relative;
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease, transform 240ms var(--ease-smooth);
+}
+
+.toc-item:hover {
+  transform: translateX(2px);
+}
+
+.toc-item.active {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px rgba(59, 130, 246, 0.14);
+}
+
+/* --- 6. Modals with two-way spring choreography (no display snap) --- */
+
+.modal-backdrop {
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: rgba(10, 12, 18, 0.42);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition:
+    opacity 220ms ease,
+    visibility 220ms ease,
+    backdrop-filter 260ms ease;
+}
+
+.modal-backdrop.show {
+  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  backdrop-filter: blur(9px) saturate(1.15);
+  -webkit-backdrop-filter: blur(9px) saturate(1.15);
+}
+
+.modal-backdrop .stats-card {
+  animation: none !important;
+  opacity: 0;
+  transform: translateY(20px) scale(0.92);
+  box-shadow: var(--elev-3), var(--card-shadow);
+  transition:
+    transform 190ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 170ms ease;
+}
+
+.modal-backdrop.show .stats-card {
+  will-change: transform;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 480ms var(--ease-jelly),
+    opacity 200ms ease;
+}
+
+@media print {
+  .modal-backdrop {
+    display: none !important;
+  }
+}
+
+/* --- 7. Stacked card choreography & 3D micro-tilt --- */
+
+.dropdown-menu.show {
+  animation: gmr-menu-morph 260ms var(--ease-spring) backwards, cult-fade-in 140ms ease-out backwards;
+  box-shadow: var(--elev-3), var(--card-shadow);
+}
+
+@keyframes gmr-menu-morph {
+  from { scale: 0.9; translate: 0 -8px; }
+  to { scale: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dropdown-menu.show > .dropdown-item,
+  .dropdown-menu.show > .pref-toggle-row,
+  .theme-popover .theme-swatch-btn {
+    animation: gmr-card-deal 360ms var(--ease-spring) backwards;
+  }
+  .dropdown-menu.show > :nth-child(1) { animation-delay: 0ms; }
+  .dropdown-menu.show > :nth-child(2) { animation-delay: 18ms; }
+  .dropdown-menu.show > :nth-child(3) { animation-delay: 36ms; }
+  .dropdown-menu.show > :nth-child(4) { animation-delay: 54ms; }
+  .dropdown-menu.show > :nth-child(5) { animation-delay: 72ms; }
+  .dropdown-menu.show > :nth-child(6) { animation-delay: 90ms; }
+  .dropdown-menu.show > :nth-child(7) { animation-delay: 108ms; }
+  .dropdown-menu.show > :nth-child(8) { animation-delay: 126ms; }
+  .dropdown-menu.show > :nth-child(n+9) { animation-delay: 140ms; }
+  .theme-popover .theme-swatch-grid > :nth-child(2) { animation-delay: 22ms; }
+  .theme-popover .theme-swatch-grid > :nth-child(3) { animation-delay: 44ms; }
+  .theme-popover .theme-swatch-grid > :nth-child(4) { animation-delay: 66ms; }
+  .theme-popover .theme-swatch-grid > :nth-child(5) { animation-delay: 88ms; }
+  .theme-popover .theme-swatch-grid > :nth-child(6) { animation-delay: 110ms; }
+}
+
+@keyframes gmr-card-deal {
+  from { opacity: 0; transform: translateY(-7px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.theme-swatch-btn,
+.cmd-item {
+  transform: perspective(680px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0px));
+  transition:
+    transform 320ms var(--ease-spring),
+    background-color 160ms ease,
+    box-shadow 240ms ease,
+    border-color 180ms ease;
+}
+
+.theme-swatch-btn.gmr-tilting,
+.cmd-item.gmr-tilting {
+  transition: box-shadow 240ms ease, background-color 160ms ease;
+  will-change: transform;
+  z-index: 2;
+  box-shadow: var(--elev-2);
+}
+
+.theme-swatch-btn:hover {
+  box-shadow: var(--elev-2);
+}
+
+/* Popover context menu & tooltip entrances */
+[popover].ctx-menu:popover-open {
+  animation: gmr-ctx-pop 200ms var(--ease-spring);
+}
+
+@keyframes gmr-ctx-pop {
+  from { opacity: 0; scale: 0.94; translate: 0 -4px; }
+  to { opacity: 1; scale: 1; translate: 0 0; }
+}
+
+/* --- 8. Content polish: search highlights, scrollbar, lightbox --- */
+
+.search-match {
+  border-radius: 4px;
+  padding: 0 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.search-match.current {
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22), 0 0 14px rgba(249, 115, 22, 0.4);
+  animation: gmr-match-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes gmr-match-glow {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2); }
+  50% { box-shadow: 0 0 0 5px rgba(249, 115, 22, 0.3), 0 0 18px rgba(249, 115, 22, 0.45); }
+}
+
+:root,
+.content-area,
+.toc-list,
+.file-list,
+.editor-textarea {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb) 58%, transparent) transparent;
+}
+
+#lightbox-modal img {
+  transition: transform 260ms var(--ease-spring), opacity 220ms ease;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.45));
+}
+
+/* Reduced motion: keep state legible without kinetic motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .editor-pane::before {
+    animation: none !important;
+    opacity: 0.5;
+  }
+  .sidebar.hidden {
+    transform: none;
+    opacity: 1;
+  }
+}

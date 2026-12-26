@@ -20,7 +20,7 @@ const singleInstanceMutexName = `Local\GoMarkdownReader_SingleInstance_v1`
 
 // singleInstanceReadyEvent is signaled by the primary instance once instance.json is written,
 // letting secondary launches wake the primary without polling the record file.
-const singleInstanceReadyEvent = `Local\GoMarkdownReader_Ready_v1`
+var singleInstanceReadyEvent = `Local\GoMarkdownReader_Ready_v1`
 
 type instanceRecord struct {
 	PID   int    `json:"pid"`

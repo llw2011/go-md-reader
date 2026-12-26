@@ -65,6 +65,10 @@ const THEMES = [
 
 // Toast Notification Helper
 function showToast(message) {
+  if (typeof window !== "undefined" && window.__gmrMotion && typeof window.__gmrMotion.notify === "function") {
+    window.__gmrMotion.notify(message);
+    return;
+  }
   const container = document.getElementById("toast-container");
   if (!container) return;
   const el = document.createElement("div");
@@ -86,9 +90,69 @@ let uiPrefsCache = {
   contentWidth: "standard",
   sidebarHidden: false,
   sidebarWidth: 292,
+  editorSplit: 50,
+  editorSplitDir: "horizontal",
+  editorWrap: true,
+  editorTabSize: 4,
+  codeLineNumbers: false,
+  typewriterMode: false,
+  workspaceDir: "",
+  lastRunVersion: "",
   recentFiles: [],
   scrollPositions: {}
 };
+
+// countWritingStats counts Chinese/Japanese/Korean characters plus Latin words for writing stats.
+function countWritingStats(text) {
+  const s = String(text == null ? "" : text);
+  const cjkPattern = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
+  const cjk = (s.match(cjkPattern) || []).length;
+  const latin = (s.replace(cjkPattern, " ").match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*/g) || []).length;
+  const words = cjk + latin;
+  return {
+    chars: s.length,
+    nonSpace: s.replace(/\s/g, "").length,
+    words,
+    readMinutes: words === 0 ? 0 : Math.max(1, Math.ceil(words / 400))
+  };
+}
+
+// computeTypewriterScroll returns the scrollTop that keeps a 0-based line vertically centered.
+function computeTypewriterScroll(line, lineHeight, clientHeight) {
+  const lh = Number(lineHeight) > 0 ? Number(lineHeight) : 23;
+  const ch = Number(clientHeight) > 0 ? Number(clientHeight) : 400;
+  const ln = Math.max(0, Number(line) || 0);
+  return Math.max(0, ln * lh - ch / 2 + lh / 2);
+}
+
+// countCodeLines counts rendered code lines without counting a trailing newline as an extra line.
+function countCodeLines(text) {
+  const s = String(text == null ? "" : text);
+  if (!s) return 1;
+  const body = s.endsWith("\n") ? s.slice(0, -1) : s;
+  return body.split("\n").length;
+}
+
+// computeTabReorder returns new ordered tab IDs moving dragId before/after targetId.
+function computeTabReorder(ids, dragId, targetId, insertAfter) {
+  const list = (Array.isArray(ids) ? ids : []).slice();
+  const from = list.indexOf(dragId);
+  if (from === -1 || dragId === targetId) return list;
+  list.splice(from, 1);
+  let to = targetId ? list.indexOf(targetId) : list.length;
+  if (to === -1) to = list.length;
+  if (insertAfter) to += 1;
+  list.splice(Math.max(0, Math.min(to, list.length)), 0, dragId);
+  return list;
+}
+
+// sortTabsPinnedFirst returns a stably reordered copy with pinned tabs first.
+function sortTabsPinnedFirst(tabs) {
+  return (Array.isArray(tabs) ? tabs : [])
+    .map((t, idx) => ({ t, idx }))
+    .sort((a, b) => ((b.t.pinned ? 1 : 0) - (a.t.pinned ? 1 : 0)) || (a.idx - b.idx))
+    .map(item => item.t);
+}
 
 async function persistUIPrefs(patch) {
   try {
@@ -692,4 +756,109 @@ function buildSearchRegex(query, opts = {}) {
   } catch (e) {
     return null;
   }
+}
+
+// --- Motion math helpers (pure, deterministic, unit-tested in Node) ---
+
+function gmrSeededRandom(seed) {
+  let a = (Number(seed) >>> 0) || 1;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function classifyToastTone(message) {
+  const m = String(message || "");
+  if (/❌|失败|错误|出错/.test(m)) return "error";
+  if (/⚠️|警告|注意/.test(m)) return "warn";
+  if (/✓|已保存|已复制|已切换|成功|完成|✨/.test(m)) return "success";
+  if (/加载|正在|渲染中|搜索中/.test(m)) return "progress";
+  return "info";
+}
+
+// buildDissolveParticles spawns square dust particles inside rect that drift right and up then settle.
+function buildDissolveParticles(rect, opts = {}) {
+  const r = gmrSeededRandom(opts.seed || 42);
+  const colors = (opts.colors && opts.colors.length ? opts.colors : ["#3b82f6", "#64748b"]);
+  const gap = Math.max(4, Number(opts.gap) || 7);
+  const list = [];
+  const w = Math.max(1, Number(rect.width) || 1);
+  const h = Math.max(1, Number(rect.height) || 1);
+  for (let y = 2; y < h - 1 && list.length < 240; y += gap) {
+    for (let x = 2; x < w - 1 && list.length < 240; x += gap) {
+      list.push({
+        x: rect.left + x + (r() - 0.5) * 2,
+        y: rect.top + y + (r() - 0.5) * 2,
+        vx: 30 + r() * 120,
+        vy: -30 - r() * 95,
+        drag: 2.4 + r(),
+        gravity: 120 + r() * 90,
+        size: 2.2 + r() * 3.2,
+        rot: r() * Math.PI,
+        spin: (r() - 0.5) * 9,
+        age: 0,
+        life: 0.42 + r() * 0.42,
+        color: colors[Math.floor(r() * colors.length)] || colors[0]
+      });
+    }
+  }
+  return list;
+}
+
+function buildSparkleParticles(x, y, opts = {}) {
+  const r = gmrSeededRandom(opts.seed || 7);
+  const count = Math.max(1, Math.min(80, Number(opts.count) || 28));
+  const colors = (opts.colors && opts.colors.length ? opts.colors : ["#2563eb", "#38bdf8", "#f59e0b"]);
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (r() - 0.5) * 0.35;
+    const speed = 90 + r() * 175;
+    list.push({
+      x: Number(x) || 0,
+      y: Number(y) || 0,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 25,
+      drag: 3.0 + r() * 1.5,
+      gravity: 170,
+      size: 1.8 + r() * 2.4,
+      rot: r() * Math.PI,
+      spin: (r() - 0.5) * 12,
+      age: 0,
+      life: 0.34 + r() * 0.3,
+      color: colors[i % colors.length]
+    });
+  }
+  return list;
+}
+
+// stepParticles advances particles by dt seconds and returns survivors with alpha (1 - t^2).
+function stepParticles(list, dt) {
+  const stepDt = Math.max(0, Math.min(0.05, Number(dt) || 0));
+  const out = [];
+  for (const p of list || []) {
+    const dragFactor = Math.exp(-p.drag * stepDt);
+    p.vx *= dragFactor;
+    p.vy = p.vy * dragFactor + p.gravity * stepDt;
+    p.x += p.vx * stepDt;
+    p.y += p.vy * stepDt;
+    p.rot += p.spin * stepDt;
+    p.age += stepDt;
+    if (p.age < p.life) {
+      const t = p.age / p.life;
+      p.alpha = Math.max(0, 1 - t * t);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+// expApproach smoothly moves current toward target with exponential damping (no overshoot).
+function expApproach(current, target, stiffness, dt) {
+  const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+  const k = 1 - Math.exp(-Math.max(0, Number(stiffness) || 0) * stepDt);
+  return current + (target - current) * k;
 }

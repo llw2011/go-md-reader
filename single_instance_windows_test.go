@@ -28,6 +28,11 @@ func TestAcquireNamedMutexDetectsAlreadyExists(t *testing.T) {
 }
 
 func TestReadyEventSignalsWait(t *testing.T) {
+	// Use an isolated event name so a running desktop instance never interferes with tests.
+	prevName := singleInstanceReadyEvent
+	singleInstanceReadyEvent = fmt.Sprintf(`Local\GoMarkdownReader_TestReady_%d`, os.Getpid())
+	defer func() { singleInstanceReadyEvent = prevName }()
+
 	if waitForInstanceReady(60 * time.Millisecond) {
 		t.Fatalf("expected wait to time out before signal")
 	}

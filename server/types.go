@@ -287,3 +287,56 @@ type SearchFilesResponse struct {
 	Truncated    bool              `json:"truncated"`
 	FilesScanned int               `json:"filesScanned"`
 }
+
+// WorkspaceSetRequest sets the file-tree workspace root folder.
+type WorkspaceSetRequest struct {
+	Path string `json:"path"`
+}
+
+// WorkspaceTreeRequest asks for direct children of a folder (empty = workspace root).
+type WorkspaceTreeRequest struct {
+	Dir string `json:"dir,omitempty"`
+}
+
+// WorkspaceEntry describes a directory or readable file inside a workspace folder.
+type WorkspaceEntry struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	Ext   string `json:"ext,omitempty"`
+	IsDir bool   `json:"isDir"`
+	Size  int64  `json:"size,omitempty"`
+}
+
+// WorkspaceTreeResponse returns one directory level plus workspace metadata.
+type WorkspaceTreeResponse struct {
+	OK        bool             `json:"ok"`
+	Root      string           `json:"root"`
+	Dir       string           `json:"dir"`
+	Parent    string           `json:"parent,omitempty"`
+	Entries   []WorkspaceEntry `json:"entries"`
+	Truncated bool             `json:"truncated,omitempty"`
+}
+
+// HistoryListRequest identifies a document whose snapshots should be listed.
+type HistoryListRequest struct {
+	Path string `json:"path,omitempty"`
+}
+
+// HistoryListResponse returns newest-first snapshot metadata.
+type HistoryListResponse struct {
+	OK    bool              `json:"ok"`
+	Items []historyMetaItem `json:"items"`
+}
+
+// HistoryGetRequest identifies one snapshot to read.
+type HistoryGetRequest struct {
+	Path string `json:"path,omitempty"`
+	ID   string `json:"id"`
+}
+
+// HistoryGetResponse returns snapshot content.
+type HistoryGetResponse struct {
+	OK      bool   `json:"ok"`
+	ID      string `json:"id"`
+	Content string `json:"content"`
+}

@@ -889,3 +889,25 @@ body.zen-mode .zen-exit-btn {
   gap: 4px;
 }
 
+
+/* Pinned & draggable tabs */
+.tab-item[draggable="true"] {
+  cursor: grab;
+}
+.tab-item.dragging {
+  opacity: 0.4;
+}
+.tab-item.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tab-item.drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+.tab-item.pinned .tab-item-title {
+  max-width: 110px;
+}
+.tab-pin-icon {
+  font-size: 10px;
+  opacity: 0.85;
+  flex-shrink: 0;
+}

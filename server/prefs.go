@@ -25,6 +25,14 @@ type UIPrefs struct {
 	SidebarHidden   bool              `json:"sidebarHidden"`
 	SidebarWidth    int               `json:"sidebarWidth"`
 	EditorSplit     int               `json:"editorSplit"`
+	EditorSplitDir  string            `json:"editorSplitDir"`
+	EditorWrap      bool              `json:"editorWrap"`
+	EditorTabSize   int               `json:"editorTabSize"`
+	CodeLineNumbers bool              `json:"codeLineNumbers"`
+	TypewriterMode  bool              `json:"typewriterMode"`
+	FocusParagraph  bool              `json:"focusParagraph"`
+	WorkspaceDir    string            `json:"workspaceDir"`
+	LastRunVersion  string            `json:"lastRunVersion"`
 	RecentFiles     []RecentFileEntry `json:"recentFiles"`
 	ScrollPositions map[string]int    `json:"scrollPositions"`
 }
@@ -37,6 +45,14 @@ type prefsPatch struct {
 	SidebarHidden   *bool              `json:"sidebarHidden,omitempty"`
 	SidebarWidth    *int               `json:"sidebarWidth,omitempty"`
 	EditorSplit     *int               `json:"editorSplit,omitempty"`
+	EditorSplitDir  *string            `json:"editorSplitDir,omitempty"`
+	EditorWrap      *bool              `json:"editorWrap,omitempty"`
+	EditorTabSize   *int               `json:"editorTabSize,omitempty"`
+	CodeLineNumbers *bool              `json:"codeLineNumbers,omitempty"`
+	TypewriterMode  *bool              `json:"typewriterMode,omitempty"`
+	FocusParagraph  *bool              `json:"focusParagraph,omitempty"`
+	WorkspaceDir    *string            `json:"workspaceDir,omitempty"`
+	LastRunVersion  *string            `json:"lastRunVersion,omitempty"`
 	RecentFiles     *[]RecentFileEntry `json:"recentFiles,omitempty"`
 	ScrollPath      *string            `json:"scrollPath,omitempty"`
 	ScrollTop       *int               `json:"scrollTop,omitempty"`
@@ -66,6 +82,9 @@ func newUIPrefsStore(filePath string) *uiPrefsStore {
 			ContentWidth:    "standard",
 			SidebarWidth:    292,
 			EditorSplit:     50,
+			EditorSplitDir:  "horizontal",
+			EditorWrap:      true,
+			EditorTabSize:   4,
 			ScrollPositions: map[string]int{},
 		},
 	}
@@ -87,6 +106,20 @@ func normalizeContentWidth(v string) string {
 	default:
 		return "standard"
 	}
+}
+
+func normalizeEditorSplitDir(v string) string {
+	if v == "vertical" {
+		return "vertical"
+	}
+	return "horizontal"
+}
+
+func normalizeEditorTabSize(v int) int {
+	if v < 2 || v > 8 {
+		return 4
+	}
+	return v
 }
 
 func (st *uiPrefsStore) loadLocked() {
@@ -112,6 +145,26 @@ func (st *uiPrefsStore) loadLocked() {
 	}
 	if loaded.EditorSplit >= 30 && loaded.EditorSplit <= 70 {
 		st.prefs.EditorSplit = loaded.EditorSplit
+	}
+	// EditorWrap defaults to true when absent from an older prefs file.
+	var rawKeys map[string]json.RawMessage
+	if json.Unmarshal(data, &rawKeys) == nil {
+		if _, ok := rawKeys["editorWrap"]; !ok {
+			st.prefs.EditorWrap = true
+		} else {
+			st.prefs.EditorWrap = loaded.EditorWrap
+		}
+	}
+	st.prefs.EditorSplitDir = normalizeEditorSplitDir(loaded.EditorSplitDir)
+	st.prefs.EditorTabSize = normalizeEditorTabSize(loaded.EditorTabSize)
+	st.prefs.CodeLineNumbers = loaded.CodeLineNumbers
+	st.prefs.TypewriterMode = loaded.TypewriterMode
+	st.prefs.FocusParagraph = loaded.FocusParagraph
+	if len(loaded.WorkspaceDir) <= 512 {
+		st.prefs.WorkspaceDir = loaded.WorkspaceDir
+	}
+	if len(loaded.LastRunVersion) <= 32 {
+		st.prefs.LastRunVersion = loaded.LastRunVersion
 	}
 	if len(loaded.RecentFiles) > 10 {
 		loaded.RecentFiles = loaded.RecentFiles[:10]
@@ -190,6 +243,30 @@ func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
 	}
 	if p.EditorSplit != nil && *p.EditorSplit >= 30 && *p.EditorSplit <= 70 {
 		st.prefs.EditorSplit = *p.EditorSplit
+	}
+	if p.EditorSplitDir != nil {
+		st.prefs.EditorSplitDir = normalizeEditorSplitDir(*p.EditorSplitDir)
+	}
+	if p.EditorWrap != nil {
+		st.prefs.EditorWrap = *p.EditorWrap
+	}
+	if p.EditorTabSize != nil {
+		st.prefs.EditorTabSize = normalizeEditorTabSize(*p.EditorTabSize)
+	}
+	if p.CodeLineNumbers != nil {
+		st.prefs.CodeLineNumbers = *p.CodeLineNumbers
+	}
+	if p.TypewriterMode != nil {
+		st.prefs.TypewriterMode = *p.TypewriterMode
+	}
+	if p.FocusParagraph != nil {
+		st.prefs.FocusParagraph = *p.FocusParagraph
+	}
+	if p.WorkspaceDir != nil && len(*p.WorkspaceDir) <= 512 {
+		st.prefs.WorkspaceDir = *p.WorkspaceDir
+	}
+	if p.LastRunVersion != nil && len(*p.LastRunVersion) <= 32 {
+		st.prefs.LastRunVersion = *p.LastRunVersion
 	}
 	if p.RecentFiles != nil {
 		list := *p.RecentFiles

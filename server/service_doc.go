@@ -390,6 +390,7 @@ func (s *Server) SaveDocument(req SaveRequest) (SaveResponse, error) {
 		if writeErr != nil {
 			return SaveResponse{}, writeErr
 		}
+		s.history.Record(targetPath, string(payload))
 		return SaveResponse{Saved: true, Path: targetPath}, nil
 
 	case "saveAs":
@@ -410,6 +411,7 @@ func (s *Server) SaveDocument(req SaveRequest) (SaveResponse, error) {
 		if writeErr != nil {
 			return SaveResponse{}, writeErr
 		}
+		s.history.Record(chosen, string(payload))
 		return SaveResponse{Saved: true, Path: chosen}, nil
 
 	case "saveHtml":

@@ -60,6 +60,15 @@ function syncTabFromLoadedDoc(data) {
   renderTabBar();
 }
 
+function markTabEntering(tabId) {
+  const bar = document.getElementById("tab-bar");
+  if (!bar) return;
+  const el = Array.from(bar.querySelectorAll(".tab-item")).find(n => n.getAttribute("data-tab-id") === tabId);
+  if (!el) return;
+  el.classList.add("tab-enter");
+  el.addEventListener("animationend", () => el.classList.remove("tab-enter"), { once: true });
+}
+
 function renderTabBar() {
   const bar = document.getElementById("tab-bar");
   if (!bar) return;
@@ -68,22 +77,45 @@ function renderTabBar() {
     bar.innerHTML = "";
     return;
   }
+  if (typeof sortTabsPinnedFirst === "function") openTabs = sortTabsPinnedFirst(openTabs);
   bar.style.display = "flex";
   bar.innerHTML = openTabs.map(t => {
     const extMatch = (t.name || "").match(/\.[^.]+$/);
     const ext = extMatch ? extMatch[0].toLowerCase() : "";
     const activeCls = t.id === activeTabId ? " active" : "";
+    const pinnedCls = t.pinned ? " pinned" : "";
     const dirtyHtml = t.dirty ? `<span class="tab-dirty-dot" title="有未保存修改"></span>` : "";
+    const pinHtml = t.pinned ? `<span class="tab-pin-icon" title="已固定标签（右键取消固定）">📌</span>` : "";
+    const closeHtml = t.pinned ? "" : `<button type="button" class="tab-close-btn" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签" title="关闭标签 (Ctrl+W)">&times;</button>`;
     return `
-      <div class="tab-item${activeCls}" role="tab" aria-selected="${t.id === activeTabId}" data-tab-id="${escapeHtml(t.id)}" title="${escapeHtml(t.path || t.name)}">
+      <div class="tab-item${activeCls}${pinnedCls}" draggable="true" role="tab" aria-selected="${t.id === activeTabId}" data-tab-id="${escapeHtml(t.id)}" title="${escapeHtml(t.path || t.name)}${t.pinned ? "（已固定）" : ""}">
         <span class="tab-item-icon">${getFileIcon(ext)}</span>
         <span class="tab-item-title">${escapeHtml(t.name)}</span>
-        ${dirtyHtml}
-        <button type="button" class="tab-close-btn" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签" title="关闭标签 (Ctrl+W)">&times;</button>
+        ${pinHtml}${dirtyHtml}
+        ${closeHtml}
       </div>
     `;
   }).join("") + `<button type="button" class="tab-add-btn" data-onclick="${onclickAttr('newBlankTab', [])}" aria-label="新建空白标签" title="新建空白标签 (Ctrl+N)">+</button>`;
+  if (typeof window !== "undefined" && window.__gmrMotion) window.__gmrMotion.afterTabRender();
   scheduleSessionSave();
+}
+
+function toggleTabPin(tabId) {
+  const tab = openTabs.find(t => t.id === tabId);
+  if (!tab) return;
+  tab.pinned = !tab.pinned;
+  renderTabBar();
+}
+
+// reorderOpenTabs moves a tab relative to another tab and persists order via session.
+function reorderOpenTabs(dragId, targetId, insertAfter) {
+  if (!dragId || dragId === targetId) return;
+  const nextIds = computeTabReorder(openTabs.map(t => t.id), dragId, targetId, insertAfter);
+  const byId = new Map(openTabs.map(t => [t.id, t]));
+  const nextTabs = nextIds.map(id => byId.get(id)).filter(Boolean);
+  // Keep pinned tabs ahead of unpinned ones.
+  openTabs = sortTabsPinnedFirst(nextTabs);
+  renderTabBar();
 }
 
 // newBlankTab opens a fresh empty unsaved tab and focuses the editor.
@@ -104,6 +136,7 @@ async function newBlankTab() {
   openTabs.push(tab);
   activeTabId = tab.id;
   renderTabBar();
+  markTabEntering(tab.id);
 
   try {
     await rpcCall("doc.open", { mode: "content", name, content: "" });
@@ -174,6 +207,11 @@ async function closeTab(tabId) {
       return;
     }
   }
+  if (typeof window !== "undefined" && window.__gmrMotion) {
+    const bar = document.getElementById("tab-bar");
+    const tabEl = bar ? Array.from(bar.querySelectorAll(".tab-item")).find(el => el.getAttribute("data-tab-id") === tabId) : null;
+    window.__gmrMotion.dissolveElement(tabEl);
+  }
   openTabs.splice(idx, 1);
   if (openTabs.length === 0) {
     activeTabId = "";
@@ -208,19 +246,19 @@ async function closeTabList(targetIds) {
 }
 
 async function closeOtherTabs(keepTabId) {
-  const ids = openTabs.filter(t => t.id !== keepTabId).map(t => t.id);
+  const ids = openTabs.filter(t => t.id !== keepTabId && !t.pinned).map(t => t.id);
   await closeTabList(ids);
 }
 
 async function closeTabsToRight(tabId) {
   const idx = openTabs.findIndex(t => t.id === tabId);
   if (idx === -1) return;
-  const ids = openTabs.slice(idx + 1).map(t => t.id);
+  const ids = openTabs.slice(idx + 1).filter(t => !t.pinned).map(t => t.id);
   await closeTabList(ids);
 }
 
 async function closeAllTabs() {
-  const ids = openTabs.map(t => t.id);
+  const ids = openTabs.filter(t => !t.pinned).map(t => t.id);
   await closeTabList(ids);
 }
 
@@ -457,6 +495,7 @@ function renderDocumentHTML(htmlStr, tocItems) {
     enhanceRenderedContent();
   }
 
+  if (typeof applyFocusParagraph === "function") applyFocusParagraph();
   currentTOC = tocItems || [];
   renderTOC(currentTOC);
   if (tocCountEl) tocCountEl.textContent = `${currentTOC.length}`;
@@ -537,6 +576,7 @@ function enhanceRenderedContent() {
   enhanceAlertCallouts();
   enhanceTables();
   enhanceImages();
+  if (typeof applyCodeLineNumbers === "function") applyCodeLineNumbers();
 }
 
 // Sidebar Tabs: TOC vs Folder Siblings
@@ -549,6 +589,9 @@ function switchSidebarTab(tab) {
   filesBtn.setAttribute("aria-selected", String(tab === "files"));
   document.getElementById("panel-toc").classList.toggle("active", tab === "toc");
   document.getElementById("panel-files").classList.toggle("active", tab === "files");
+  if (tab === "files" && typeof sidebarFilesView !== "undefined" && sidebarFilesView === "tree") {
+    loadWorkspaceTreeRoot();
+  }
 }
 
 async function loadSiblingFiles() {
@@ -674,6 +717,7 @@ function applyTOCVisibility() {
       foldBtn.setAttribute("aria-expanded", String(!isFolded));
     }
     if (query) {
+      row.classList.remove("toc-collapsed");
       const text = row.textContent.toLowerCase();
       row.style.display = text.includes(query) ? "" : "none";
       return;
@@ -688,7 +732,8 @@ function applyTOCVisibility() {
       }
       p = parent ? parent.parentIndex : -1;
     }
-    row.style.display = hidden ? "none" : "";
+    row.style.display = "";
+    row.classList.toggle("toc-collapsed", hidden);
   });
 }
 
@@ -887,7 +932,8 @@ function buildSessionSnapshot() {
     path: t.path || "",
     name: t.name || "",
     isMemory: !!t.isMemory,
-    dirty: !!t.dirty
+    dirty: !!t.dirty,
+    pinned: !!t.pinned
   }));
   return {
     version: 1,
@@ -944,6 +990,7 @@ async function restoreSession() {
       isMemory,
       // Disk tabs reload from disk; unsaved edits are offered back via the draft prompt.
       dirty: isMemory ? !!t.dirty : false,
+      pinned: !!t.pinned,
       draftContent: "",
       rawContent: "",
       scrollTop: 0

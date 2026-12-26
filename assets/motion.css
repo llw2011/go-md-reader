@@ -317,18 +317,34 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
   border-radius: 0;
   background: none;
-  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 4%, transparent);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 5%, transparent);
   pointer-events: none;
   z-index: 5;
   opacity: 0;
   transition: opacity 240ms ease;
 }
 
-body.editor-split .editor-pane.active:focus-within::before {
+/* The textarea fills its wrap flush to every edge: an outward outline with offset would
+   be clipped by overflow:hidden on the left, painted under .editor-statusbar at the bottom
+   (leaving a 4px stub on the right), and off-screen on the left. Focus is shown instead by
+   the closed inward pane frame above, which always keeps all four sides intact. */
+.editor-textarea:focus-visible {
+  outline: none;
+}
+
+body.editor-split .editor-pane.active:focus-within::before,
+body.editor-only .editor-pane.active:focus-within::before {
   opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .editor-pane.active:focus-within::before {
+    border-color: Highlight;
+    box-shadow: none;
+  }
 }
 
 /* The flowing aurora lives on the splitter rail itself: a continuous full-height vertical
@@ -370,20 +386,30 @@ body.editor-split .editor-splitter.dragging::after {
   to { background-position: 0% -220%; }
 }
 
-/* Uniform compact toolbar rhythm: fixed square tool buttons instead of uneven flex stretch */
+/* Uniform compact toolbar rhythm: shrink-to-fit square buttons that never vanish in narrow splits */
 .editor-tools {
   justify-content: flex-start;
   gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  /* breathing room for 2px outline + 2px offset inside the scrollport; negative margin keeps visual box */
+  padding: 5px;
+  margin: -5px;
+}
+
+.editor-tools::-webkit-scrollbar {
+  display: none;
 }
 
 .editor-tools .btn {
-  flex: 0 0 auto;
-  width: 28px;
-  min-inline-size: 28px;
+  flex: 1 1 0;
+  width: auto;
+  min-inline-size: 20px;
   max-inline-size: 28px;
   block-size: 28px;
   min-block-size: 28px;
-  padding: 0;
+  padding: 0 2px;
   border-radius: 7px;
   display: inline-flex;
   align-items: center;
@@ -396,6 +422,11 @@ body.editor-split .editor-splitter.dragging::after {
   width: 14px;
   height: 14px;
   margin: 0;
+}
+
+/* Keep the compact 28px icon grid purely iconographic so wide labels never spill over */
+.editor-tools .editor-btn-label {
+  display: none;
 }
 
 .editor-tool-sep {
@@ -464,6 +495,12 @@ body.editor-split .editor-splitter.dragging::after {
 .toc-row > .toc-entry {
   margin-bottom: 0;
   padding-bottom: 2px;
+}
+
+/* .toc-row is overflow:hidden for the fold animation — draw focus ring inward so all 4 sides survive */
+.toc-item:focus-visible,
+.toc-fold-btn:focus-visible {
+  outline-offset: -2px;
 }
 
 .toc-row.toc-collapsed {

@@ -425,6 +425,93 @@
   line-height: 1.65;
 }
 
+/* Editor status bar */
+.editor-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 12px;
+  background: var(--bg-toolbar);
+  border-top: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.editor-statusbar .es-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editor-statusbar .es-hint {
+  color: var(--accent);
+}
+
+.editor-statusbar .es-save {
+  margin-left: auto;
+}
+
+.editor-statusbar .es-save.dirty {
+  color: #d97706;
+  font-weight: 600;
+}
+
+/* Editor splitter & editor-only (three-state) layout */
+.editor-splitter {
+  display: none;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+  z-index: 6;
+}
+
+.editor-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.editor-splitter:hover::after,
+.editor-splitter.dragging::after {
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+body.editor-split .editor-splitter {
+  display: block;
+}
+
+body.editor-split .editor-pane.active {
+  flex: 0 0 50%;
+  min-width: 240px;
+  max-width: 70%;
+}
+
+body.editor-only .content-area {
+  display: none;
+}
+
+body.editor-only .editor-pane {
+  border-right: none;
+  flex: 1 1 0;
+}
+
+body.editor-only .editor-splitter {
+  display: none;
+}
+
 
 /* Empty State (MinimalCard hero) */
 .empty-state {

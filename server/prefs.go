@@ -21,6 +21,7 @@ type UIPrefs struct {
 	ContentWidth    string            `json:"contentWidth"`
 	SidebarHidden   bool              `json:"sidebarHidden"`
 	SidebarWidth    int               `json:"sidebarWidth"`
+	EditorSplit     int               `json:"editorSplit"`
 	RecentFiles     []RecentFileEntry `json:"recentFiles"`
 	ScrollPositions map[string]int    `json:"scrollPositions"`
 }
@@ -32,6 +33,7 @@ type prefsPatch struct {
 	ContentWidth    *string            `json:"contentWidth,omitempty"`
 	SidebarHidden   *bool              `json:"sidebarHidden,omitempty"`
 	SidebarWidth    *int               `json:"sidebarWidth,omitempty"`
+	EditorSplit     *int               `json:"editorSplit,omitempty"`
 	RecentFiles     *[]RecentFileEntry `json:"recentFiles,omitempty"`
 	ScrollPath      *string            `json:"scrollPath,omitempty"`
 	ScrollTop       *int               `json:"scrollTop,omitempty"`
@@ -68,6 +70,7 @@ func newUIPrefsStore(filePath string) *uiPrefsStore {
 			FontFamily:      "sans",
 			ContentWidth:    "standard",
 			SidebarWidth:    292,
+			EditorSplit:     50,
 			ScrollPositions: map[string]int{},
 		},
 	}
@@ -111,6 +114,9 @@ func (st *uiPrefsStore) loadLocked() {
 	st.prefs.SidebarHidden = loaded.SidebarHidden
 	if loaded.SidebarWidth >= 200 && loaded.SidebarWidth <= 520 {
 		st.prefs.SidebarWidth = loaded.SidebarWidth
+	}
+	if loaded.EditorSplit >= 30 && loaded.EditorSplit <= 70 {
+		st.prefs.EditorSplit = loaded.EditorSplit
 	}
 	if len(loaded.RecentFiles) > 10 {
 		loaded.RecentFiles = loaded.RecentFiles[:10]
@@ -156,6 +162,9 @@ func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
 	}
 	if p.SidebarWidth != nil && *p.SidebarWidth >= 200 && *p.SidebarWidth <= 520 {
 		st.prefs.SidebarWidth = *p.SidebarWidth
+	}
+	if p.EditorSplit != nil && *p.EditorSplit >= 30 && *p.EditorSplit <= 70 {
+		st.prefs.EditorSplit = *p.EditorSplit
 	}
 	if p.RecentFiles != nil {
 		list := *p.RecentFiles

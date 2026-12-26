@@ -123,7 +123,17 @@ func main() {
 	}
 	defer w.Destroy()
 
-	installWindowChrome(uintptr(w.Window()), w)
+	installWindowChrome(uintptr(w.Window()), w, func() {
+		srv.TriggerEvent("app-close-requested")
+	})
+
+	// Frontend-driven final shutdown: called after the user confirms closing (saving or
+	// discarding unsaved edits) so the window close path never drops work silently.
+	_ = w.Bind("__winQuitNow", func() {
+		w.Dispatch(func() {
+			w.Terminate()
+		})
+	})
 
 	if isPrimary {
 		trayMgr := tray.Start(tray.Config{
@@ -138,9 +148,7 @@ func main() {
 				srv.TriggerEvent("open-ota")
 			},
 			OnQuit: func() {
-				w.Dispatch(func() {
-					w.Terminate()
-				})
+				srv.TriggerEvent("app-close-requested")
 			},
 		})
 		defer trayMgr.Stop()

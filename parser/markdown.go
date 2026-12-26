@@ -137,10 +137,15 @@ func (p *MarkdownParser) Parse(source []byte) (*ParseResult, error) {
 		return nil, err
 	}
 
+	// Defense in depth: rendered Markdown is injected into the WebView2 document that hosts
+	// the native RPC bridge, so every document passes through the strict allowlist sanitizer
+	// before reaching the frontend (no scripts, event handlers, frames, forms, or unsafe URLs).
+	safeHTML := sanitizeHTML(htmlBuf.String())
+
 	runeCount := len([]rune(string(source)))
 
 	return &ParseResult{
-		HTML:      htmlBuf.String(),
+		HTML:      safeHTML,
 		TOC:       toc,
 		WordCount: runeCount,
 	}, nil

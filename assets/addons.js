@@ -150,7 +150,7 @@ async function enhanceRichMedia() {
       banner.className = "addon-hint-banner";
       banner.innerHTML = `
         <span>文档包含${escapeHtml(missingPrompts.join("、"))}，需安装对应扩展后显示。</span>
-        <button type="button" class="btn btn-primary btn-compact" onclick="showAddonsModal()">🧩 去安装</button>
+        <button type="button" class="btn btn-primary btn-compact" data-onclick="${onclickAttr('showAddonsModal', [])}">🧩 去安装</button>
       `;
       const header = contentEl.querySelector(".print-doc-header");
       if (header && header.nextSibling) {
@@ -182,6 +182,7 @@ async function enhanceRichMedia() {
       if (!pre || !pre.parentNode) continue;
       const host = document.createElement("div");
       host.className = "mermaid-diagram";
+      if (pre.dataset.blockSig) host.dataset.blockSig = pre.dataset.blockSig;
       host.setAttribute("data-mermaid-src", codeEl.textContent || "");
       pre.parentNode.replaceChild(host, pre);
     }
@@ -225,11 +226,11 @@ function renderAddonsModalList(list) {
 
     const actions = a.installed
       ? `
-        <button type="button" class="btn btn-compact" onclick="toggleAddon('${escapeHtml(a.id)}', ${!a.enabled})">${a.enabled ? "⏸ 停用" : "▶️ 启用"}</button>
-        <button type="button" class="btn btn-compact" onclick="removeAddon('${escapeHtml(a.id)}')">🗑️ 卸载</button>
+        <button type="button" class="btn btn-compact" data-onclick="${onclickAttr('toggleAddon', [a.id, !a.enabled])}">${a.enabled ? "⏸ 停用" : "▶️ 启用"}</button>
+        <button type="button" class="btn btn-compact" data-onclick="${onclickAttr('removeAddon', [a.id])}">🗑️ 卸载</button>
       `
       : `
-        <button type="button" class="btn btn-primary btn-compact" onclick="installAddon('${escapeHtml(a.id)}')">⬇️ 安装 (${sizeMB} MB)</button>
+        <button type="button" class="btn btn-primary btn-compact" data-onclick="${onclickAttr('installAddon', [a.id])}">⬇️ 安装 (${sizeMB} MB)</button>
       `;
 
     return `

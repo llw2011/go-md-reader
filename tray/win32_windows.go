@@ -280,7 +280,7 @@ func mainWindowHookProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintpt
 		return 0
 	}
 
-	if msg == wmClose {
+	if msg == wmClose && m.forceQuit.Load() {
 		m.Stop()
 	}
 

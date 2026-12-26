@@ -165,6 +165,19 @@ func (s *Server) PreviewMarkdown(req ContentRequest) (PreviewResponse, error) {
 	}, nil
 }
 
+// HTMLToMarkdown converts pasted rich HTML (web pages, Word) into Markdown for the editor.
+func (s *Server) HTMLToMarkdown(req HTMLToMarkdownRequest) (HTMLToMarkdownResponse, error) {
+	const maxHTMLBytes = 2 << 20
+	if len(req.HTML) > maxHTMLBytes {
+		return HTMLToMarkdownResponse{}, errors.New("粘贴的 HTML 内容过大")
+	}
+	md, err := converter.HTMLToMarkdown(req.HTML)
+	if err != nil {
+		return HTMLToMarkdownResponse{}, fmt.Errorf("HTML 转 Markdown 失败: %w", err)
+	}
+	return HTMLToMarkdownResponse{OK: true, Markdown: strings.TrimSpace(md)}, nil
+}
+
 // FormatMarkdown normalizes Markdown structure and bilingual spacing and returns refreshed HTML.
 func (s *Server) FormatMarkdown(req ContentRequest) (FormatResponse, error) {
 	formatted := parser.FormatMarkdown(req.Content)

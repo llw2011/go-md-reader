@@ -5,6 +5,7 @@ function enhanceTables() {
 
     const wrapper = document.createElement("div");
     wrapper.className = "table-wrapper";
+    if (table.dataset.blockSig) wrapper.dataset.blockSig = table.dataset.blockSig;
     table.parentNode.insertBefore(wrapper, table);
     wrapper.appendChild(table);
 
@@ -65,6 +66,8 @@ function enhanceTables() {
 // Image Lightbox Viewer
 function enhanceImages() {
   document.querySelectorAll(".markdown-body img").forEach(img => {
+    if (img.dataset.lightboxBound) return;
+    img.dataset.lightboxBound = "1";
     img.addEventListener("click", () => {
       openLightbox(img.src);
     });

@@ -3,8 +3,7 @@ let currentDocData = null;
 let currentTOC = [];
 let lastScrollPos = 0;
 let searchMatches = [];
-let currentSearchIndex = -1;
-let editorDebounceTimer = null;
+let currentSearchIndex = -1;
 let isEditorOpen = false;
 let isEditorDirty = false;
 let lightboxZoom = 1;
@@ -378,6 +377,7 @@ function applyIndent(text, start, end, outdent = false, spaces = 2) {
 
 function applySmartEnter(text, start, end) {
   if (start !== end) return null;
+  if (isInsideFencedCode(text, start)) return null;
   const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
   const before = text.slice(lineStart, start);
   const nextNl = text.indexOf("\n", start);
@@ -484,4 +484,164 @@ function calcTooltipPosition(triggerRect, tipW, tipH, vw, vh, gap = 8) {
     placement,
     arrowX: Math.round(arrowX)
   };
+}
+
+// Data-attribute event delegation (replaces inline on* handlers so the page runs under a
+// strict CSP without 'unsafe-inline' scripts). Markup carries data-onclick/data-oninput/
+// data-onchange attributes holding JSON call lists: [[fnName, [args...]], ...].
+const DATA_EVENT_TYPES = ["click", "input", "change"];
+
+function onclickAttr(name, args = []) {
+  return escapeHtml(JSON.stringify([[name, Array.isArray(args) ? args : []]]));
+}
+
+function decodeDataCalls(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function runDataEventCalls(event, type) {
+  const target = event.target;
+  if (!target || typeof target.closest !== "function") return;
+  const attr = "data-on" + type;
+  const el = target.closest("[" + attr + "]");
+  if (!el) return;
+
+  const calls = decodeDataCalls(el.getAttribute(attr));
+  for (const entry of calls) {
+    if (!Array.isArray(entry) || typeof entry[0] !== "string") continue;
+    const name = entry[0];
+    if (name === "@stopPropagation") {
+      event.stopPropagation();
+      continue;
+    }
+    if (!/^[A-Za-z][\w$]*$/.test(name)) continue;
+    const fn = window[name];
+    if (typeof fn !== "function") continue;
+    const args = Array.isArray(entry[1])
+      ? entry[1].map(a => (a === "@event" ? event : a === "@value" ? el.value : a))
+      : [];
+    fn.apply(el, args);
+  }
+}
+
+function initDataEventDelegation() {
+  DATA_EVENT_TYPES.forEach(type => {
+    document.addEventListener(type, event => runDataEventCalls(event, type));
+  });
+}
+
+// --- Editor helper pure functions (unit-tested in frontend_test) ---
+
+// isInsideFencedCode reports whether pos falls inside a ``` or ~~~ fenced code block.
+function isInsideFencedCode(text, pos) {
+  const before = String(text || "").slice(0, Math.max(0, pos));
+  const lines = before.split("\n");
+  let fence = null;
+  for (const line of lines) {
+    const m = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (!m) continue;
+    const ch = m[1][0];
+    const len = m[1].length;
+    if (!fence) {
+      fence = { ch, len };
+    } else if (ch === fence.ch && len >= fence.len) {
+      fence = null;
+    }
+  }
+  return fence !== null;
+}
+
+// extractSourceHeadings scans raw Markdown for ATX headings, skipping frontmatter and fences.
+function extractSourceHeadings(source) {
+  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+  if (lines.length >= 3 && (lines[0].trim() === "---" || lines[0].trim() === "+++")) {
+    const delim = lines[0].trim();
+    for (let j = 1; j < lines.length; j++) {
+      if (lines[j].trim() === delim) {
+        i = j + 1;
+        break;
+      }
+    }
+  }
+  let fence = null;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    const fm = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fm) {
+      const ch = fm[1][0];
+      const len = fm[1].length;
+      if (!fence) fence = { ch, len };
+      else if (ch === fence.ch && len >= fence.len) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const hm = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (hm) {
+      const text = hm[2].trim();
+      if (text) out.push({ line: i, level: hm[1].length, text });
+    }
+  }
+  return out;
+}
+
+// pairHeadingsWithTOC maps source heading lines to rendered TOC anchor ids in document order.
+function pairHeadingsWithTOC(sourceHeadings, tocItems) {
+  const heads = Array.isArray(sourceHeadings) ? sourceHeadings : [];
+  const toc = Array.isArray(tocItems) ? tocItems : [];
+  const out = [];
+  if (heads.length === toc.length && heads.length > 0) {
+    for (let i = 0; i < heads.length; i++) {
+      if (toc[i] && toc[i].id) {
+        out.push({ line: heads[i].line, level: heads[i].level, id: toc[i].id });
+      }
+    }
+    return out;
+  }
+  let ti = 0;
+  for (const h of heads) {
+    for (let k = ti; k < toc.length; k++) {
+      if (toc[k] && toc[k].id && String(toc[k].title || "").trim() === h.text) {
+        out.push({ line: h.line, level: h.level, id: toc[k].id });
+        ti = k + 1;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// findEditorAnchor returns the heading anchor covering a given source line.
+function findEditorAnchor(anchors, line) {
+  const list = Array.isArray(anchors) ? anchors : [];
+  if (list.length === 0) return null;
+  let idx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].line <= line) idx = i;
+    else break;
+  }
+  if (idx < 0) idx = 0;
+  return { index: idx, current: list[idx], next: list[idx + 1] || null };
+}
+
+// computeLineCol converts a character offset into 1-based line and column numbers.
+function computeLineCol(text, pos) {
+  const s = String(text || "");
+  const p = Math.max(0, Math.min(typeof pos === "number" ? pos : 0, s.length));
+  let line = 1;
+  let lastNl = -1;
+  for (let i = 0; i < p; i++) {
+    if (s.charCodeAt(i) === 10) {
+      line++;
+      lastNl = i;
+    }
+  }
+  return { line, col: p - lastNl };
 }

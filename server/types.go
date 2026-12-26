@@ -197,3 +197,35 @@ type OpenExternalRequest struct {
 type OpenExternalResponse struct {
 	OK bool `json:"ok"`
 }
+
+// DraftSaveRequest persists an auto-saved editor draft keyed by document path or tab id.
+type DraftSaveRequest struct {
+	Key     string `json:"key"`
+	Name    string `json:"name,omitempty"`
+	Content string `json:"content"`
+}
+
+// DraftLoadRequest identifies the draft to restore.
+type DraftLoadRequest struct {
+	Key string `json:"key"`
+}
+
+// DraftLoadResponse reports whether a matching draft exists and returns its content.
+type DraftLoadResponse struct {
+	OK        bool   `json:"ok"`
+	Exists    bool   `json:"exists"`
+	Content   string `json:"content,omitempty"`
+	Name      string `json:"name,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+// HTMLToMarkdownRequest carries pasted HTML for conversion into Markdown.
+type HTMLToMarkdownRequest struct {
+	HTML string `json:"html"`
+}
+
+// HTMLToMarkdownResponse returns the converted Markdown text.
+type HTMLToMarkdownResponse struct {
+	OK       bool   `json:"ok"`
+	Markdown string `json:"markdown"`
+}

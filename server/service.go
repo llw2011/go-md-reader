@@ -35,6 +35,39 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 		return callTyped(rawParams, s.PreviewMarkdown)
 	case "doc.format":
 		return callTyped(rawParams, s.FormatMarkdown)
+	case "doc.htmlToMarkdown":
+		return callTyped(rawParams, s.HTMLToMarkdown)
+	case "draft.save":
+		return callTyped(rawParams, func(req DraftSaveRequest) (OKResponse, error) {
+			if err := s.drafts.Save(req.Key, req.Name, req.Content); err != nil {
+				return OKResponse{}, err
+			}
+			return OKResponse{OK: true}, nil
+		})
+	case "draft.load":
+		return callTyped(rawParams, func(req DraftLoadRequest) (DraftLoadResponse, error) {
+			rec, err := s.drafts.Load(req.Key)
+			if err != nil {
+				return DraftLoadResponse{}, err
+			}
+			if rec == nil {
+				return DraftLoadResponse{OK: true, Exists: false}, nil
+			}
+			return DraftLoadResponse{
+				OK:        true,
+				Exists:    true,
+				Content:   rec.Content,
+				Name:      rec.Name,
+				UpdatedAt: rec.UpdatedAt,
+			}, nil
+		})
+	case "draft.clear":
+		return callTyped(rawParams, func(req DraftLoadRequest) (OKResponse, error) {
+			if err := s.drafts.Clear(req.Key); err != nil {
+				return OKResponse{}, err
+			}
+			return OKResponse{OK: true}, nil
+		})
 	case "doc.open":
 		return callTyped(rawParams, s.OpenDocument)
 	case "doc.save":

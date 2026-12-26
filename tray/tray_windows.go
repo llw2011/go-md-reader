@@ -193,16 +193,18 @@ func (m *Manager) ToggleMainWindow() {
 	}
 }
 
-// RequestQuit forces a full application shutdown (bypassing close-to-tray).
+// RequestQuit asks the host to shut down (bypassing close-to-tray). When the host installs an
+// OnQuit handler it owns confirmation and final termination; otherwise the tray stops directly.
 func (m *Manager) RequestQuit() {
 	if m == nil {
 		return
 	}
-	m.forceQuit.Store(true)
-	m.Stop()
 	if m.cfg.OnQuit != nil {
 		m.cfg.OnQuit()
+		return
 	}
+	m.forceQuit.Store(true)
+	m.Stop()
 }
 
 // Stop removes the system tray icon and shuts down the tray message loop.

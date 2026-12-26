@@ -97,6 +97,7 @@ type chromeState struct {
 	origWndProc   uintptr
 	lastMaximized bool
 	onMaxChanged  func(bool)
+	onCloseReq    func()
 }
 
 var (
@@ -116,7 +117,7 @@ func isValidResizeHitTest(dir int) bool {
 	return dir >= winHtLeft && dir <= winHtBottomRight
 }
 
-func installWindowChrome(hwnd uintptr, w webview2.WebView) {
+func installWindowChrome(hwnd uintptr, w webview2.WebView, onCloseRequest func()) {
 	if hwnd == 0 || w == nil {
 		return
 	}
@@ -128,6 +129,7 @@ func installWindowChrome(hwnd uintptr, w webview2.WebView) {
 	state := &chromeState{
 		origWndProc:   orig,
 		lastMaximized: zoomed != 0,
+		onCloseReq:    onCloseRequest,
 		onMaxChanged: func(max bool) {
 			js := "if (window.__syncWindowMaximized) window.__syncWindowMaximized(false);"
 			if max {
@@ -214,6 +216,14 @@ func chromeWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	}
 
 	switch msg {
+	case winWmClose:
+		// Route window close through the frontend so unsaved edits can be confirmed first;
+		// the frontend calls __winQuitNow() to terminate once the user decides.
+		if st.onCloseReq != nil {
+			st.onCloseReq()
+			return 0
+		}
+
 	case winWmNcCalcSize:
 		if wParam != 0 && lParam != 0 {
 			zoomed, _, _ := winIsZoomed.Call(hwnd)

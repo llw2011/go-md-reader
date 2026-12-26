@@ -79,7 +79,7 @@ function renderTabBar() {
         <button type="button" class="tab-close-btn" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签" title="关闭标签 (Ctrl+W)">&times;</button>
       </div>
     `;
-  }).join("") + `<button type="button" class="tab-add-btn" onclick="openFileDialog()" aria-label="打开新文档" title="打开文档 (Ctrl+O)">+</button>`;
+  }).join("") + `<button type="button" class="tab-add-btn" data-onclick="${onclickAttr('openFileDialog', [])}" aria-label="打开新文档" title="打开文档 (Ctrl+O)">+</button>`;
 }
 
 async function switchTab(tabId) {
@@ -124,7 +124,9 @@ async function closeTab(tabId) {
     });
     if (choice === "save") {
       if (!(await saveCurrentContent())) return;
-    } else if (choice !== "discard") {
+    } else if (choice === "discard") {
+      if (typeof clearDraftForTab === "function") clearDraftForTab(tab);
+    } else {
       return;
     }
   }
@@ -203,11 +205,11 @@ async function loadFile(preserveScroll = false) {
 
     currentDocData = data;
 
-    if (!data.hasFile) {
-      clearTimeout(editorDebounceTimer);
+    if (!data.hasFile) {
       previewGeneration++;
       isEditorDirty = false;
       isEditorOpen = false;
+      lastRenderedHTML = "";
       const editorPane = document.getElementById("editor-pane");
       if (editorPane) editorPane.classList.remove("active");
       const editBtn = document.getElementById("edit-btn");
@@ -217,6 +219,7 @@ async function loadFile(preserveScroll = false) {
       }
       const editorEl = document.getElementById("editor-textarea");
       if (editorEl) editorEl.value = "";
+      if (typeof applyEditorLayout === "function") applyEditorLayout();
       metaEl.textContent = "未打开文档";
       const tbDoc = document.getElementById("titlebar-doc-name");
       if (tbDoc) {
@@ -236,10 +239,10 @@ async function loadFile(preserveScroll = false) {
             支持 Markdown、Word、Excel、PPT、EPUB、网页与常见代码文件
           </div>
           <div class="empty-actions">
-            <button type="button" class="btn btn-primary btn-lg" onclick="openFileDialog()">
+            <button type="button" class="btn btn-primary btn-lg" data-onclick="${onclickAttr('openFileDialog', [])}">
               📂 打开文档 (Ctrl+O)
             </button>
-            <button type="button" class="btn btn-lg" onclick="toggleEditor()">
+            <button type="button" class="btn btn-lg" data-onclick="${onclickAttr('toggleEditor', [])}">
               ✏️ 新建笔记 (Ctrl+E)
             </button>
           </div>
@@ -254,6 +257,7 @@ async function loadFile(preserveScroll = false) {
     }
 
     if (data.loadErrorKind) {
+      lastRenderedHTML = "";
       renderLoadErrorCard(data);
       return;
     }
@@ -280,8 +284,7 @@ async function loadFile(preserveScroll = false) {
     metaEl.textContent = metaText;
 
     const isSameDiskFile = !prevIsMemory && !data.isMemory && prevPath !== "" && prevPath === data.filepath;
-    if (!isSameDiskFile) {
-      clearTimeout(editorDebounceTimer);
+    if (!isSameDiskFile) {
       previewGeneration++;
       isEditorDirty = false;
     }
@@ -311,6 +314,11 @@ async function loadFile(preserveScroll = false) {
     // Add to recent files if opened from disk path
     if (data.filepath && !data.isMemory) {
       addRecentFile(data.filename, data.filepath);
+    }
+
+    // Offer to restore an auto-saved draft left from a previous unsaved edit session.
+    if (typeof maybeRestoreDraft === "function") {
+      maybeRestoreDraft(data);
     }
 
     // Load sibling files in the same directory
@@ -349,6 +357,7 @@ async function loadFile(preserveScroll = false) {
 function renderDocumentHTML(htmlStr, tocItems) {
   const contentEl = document.getElementById("content");
   const tocCountEl = document.getElementById("toc-count");
+  const safeHtml = htmlStr || "";
 
   const fname = currentDocData ? currentDocData.filename : "未命名文档.md";
   const fpath = currentDocData ? currentDocData.filepath : "-";
@@ -365,19 +374,17 @@ function renderDocumentHTML(htmlStr, tocItems) {
     </div>
   `;
 
-  contentEl.innerHTML = printHeaderHtml + htmlStr;
+  // Block-level diff: identical top-level blocks keep their live DOM (images, KaTeX, expanded
+  // state, scroll anchors) so live preview only touches what actually changed.
+  if (lastRenderedHTML !== safeHtml || !contentEl.querySelector(":scope > .print-doc-header")) {
+    patchContentDOM(contentEl, printHeaderHtml, safeHtml);
+    lastRenderedHTML = safeHtml;
+    enhanceRenderedContent();
+  }
 
   currentTOC = tocItems || [];
   renderTOC(currentTOC);
   if (tocCountEl) tocCountEl.textContent = `${currentTOC.length}`;
-
-  if (typeof enhanceRichMedia === "function") {
-    enhanceRichMedia();
-  }
-  enhanceCodeBlocks();
-  enhanceAlertCallouts();
-  enhanceTables();
-  enhanceImages();
 
   contentEl.querySelectorAll("a[href]").forEach(a => {
     const info = classifyDocumentLink(a.getAttribute("href"));
@@ -388,6 +395,73 @@ function renderDocumentHTML(htmlStr, tocItems) {
       }
     }
   });
+}
+
+let lastRenderedHTML = "";
+
+function blockSignature(node) {
+  const s = node.outerHTML || node.textContent || "";
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  }
+  return s.length + ":" + h.toString(36);
+}
+
+function patchContentDOM(contentEl, headerHtml, htmlStr) {
+  let header = contentEl.querySelector(":scope > .print-doc-header");
+  const headerTpl = document.createElement("template");
+  headerTpl.innerHTML = headerHtml;
+  const freshHeader = headerTpl.content.firstElementChild;
+  if (!freshHeader) return;
+  if (!header) {
+    contentEl.prepend(freshHeader);
+    header = freshHeader;
+  } else if (header.innerHTML !== freshHeader.innerHTML) {
+    header.innerHTML = freshHeader.innerHTML;
+  }
+
+  const tpl = document.createElement("template");
+  tpl.innerHTML = htmlStr;
+  const newNodes = Array.from(tpl.content.childNodes);
+  const oldNodes = Array.from(contentEl.childNodes).filter(n => n !== header);
+  const max = Math.max(oldNodes.length, newNodes.length);
+  for (let i = 0; i < max; i++) {
+    const oldN = oldNodes[i];
+    const newN = newNodes[i];
+    if (oldN && !newN) {
+      contentEl.removeChild(oldN);
+      continue;
+    }
+    if (!oldN && newN) {
+      if (newN.nodeType === 1) newN.dataset.blockSig = blockSignature(newN);
+      contentEl.appendChild(newN);
+      continue;
+    }
+    if (!oldN || !newN) continue;
+
+    const sig = blockSignature(newN);
+    const oldSig = oldN.nodeType === 1 ? oldN.dataset.blockSig : undefined;
+    // Signature match means the block is unchanged even if enhancers mutated its DOM
+    // (tables wrapped, mermaid replaced, code-block buttons injected).
+    if (oldSig && oldSig === sig) continue;
+    if (!oldSig && oldN.isEqualNode(newN)) {
+      if (oldN.nodeType === 1) oldN.dataset.blockSig = sig;
+      continue;
+    }
+    if (newN.nodeType === 1) newN.dataset.blockSig = sig;
+    contentEl.replaceChild(newN, oldN);
+  }
+}
+
+function enhanceRenderedContent() {
+  if (typeof enhanceRichMedia === "function") {
+    enhanceRichMedia();
+  }
+  enhanceCodeBlocks();
+  enhanceAlertCallouts();
+  enhanceTables();
+  enhanceImages();
 }
 
 // Sidebar Tabs: TOC vs Folder Siblings

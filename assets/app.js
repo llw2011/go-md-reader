@@ -1,6 +1,7 @@
 document.addEventListener("DOMContentLoaded", async () => {
   await initReadingPrefs();
   initWindowChrome();
+  initDataEventDelegation();
   initDragDrop();
   initShortcuts();
   initToolbarKeyboard();
@@ -11,10 +12,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   initSidebarResizer();
   initEditorScrollSync();
   if (typeof initEditorEnhancements === "function") initEditorEnhancements();
+  if (typeof initEditorSplitter === "function") initEditorSplitter();
+  if (typeof applyEditorLayout === "function") applyEditorLayout();
   if (typeof initContextMenu === "function") initContextMenu();
   if (typeof initTooltips === "function") initTooltips();
   loadFile();
   renderRecentMenu();
+  if (typeof rpcCall === "function") {
+    rpcCall("ota.config.get").then(cfg => {
+      const ver = cfg && cfg.currentVersion;
+      if (!ver) return;
+      const pill = document.getElementById("titlebar-ver-pill");
+      if (pill) pill.textContent = ver;
+    }).catch(() => {});
+  }
 
   window.addEventListener("click", (e) => {
     if (!e.target.closest(".dropdown")) {
@@ -351,6 +362,8 @@ window.__onBackendEvent = function (event, payload) {
     renderOTAProgress(payload);
   } else if (event === "addon-progress") {
     renderAddonProgress(payload);
+  } else if (event === "app-close-requested") {
+    if (typeof handleAppCloseRequest === "function") handleAppCloseRequest();
   }
 };
 
@@ -379,6 +392,11 @@ function initShortcuts() {
     } else if (e.ctrlKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
       toggleSearch();
+    } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "h") {
+      if (typeof openEditorReplace === "function" && isEditorOpen) {
+        e.preventDefault();
+        openEditorReplace();
+      }
     } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       showCommandPalette();

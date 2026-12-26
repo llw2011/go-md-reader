@@ -29,6 +29,7 @@ type Server struct {
 	updater         *updater.Manager
 	addons          *addons.Manager
 	uiPrefs         *uiPrefsStore
+	drafts          *draftStore
 	mu              sync.RWMutex
 	currentFilePath string
 	currentDir      string
@@ -71,6 +72,7 @@ func New(assets embed.FS, initialFile string) (*Server, error) {
 		updater:  updater.NewManager(""),
 		addons:   addons.NewManager("", "", nil),
 		uiPrefs:  newUIPrefsStore(""),
+		drafts:   newDraftStore(""),
 		nonce:    nonce,
 		listener: ln,
 		port:     port,
@@ -215,6 +217,7 @@ func (s *Server) buildMux() *http.ServeMux {
 	if subFS, err := fs.Sub(s.assetsFS, "assets"); err == nil {
 		assetSrv := http.StripPrefix(base+"/assets/", http.FileServer(http.FS(subFS)))
 		mux.HandleFunc(base+"/assets/", func(w http.ResponseWriter, r *http.Request) {
+			setSecurityHeaders(w)
 			w.Header().Set("Cache-Control", "no-store")
 			assetSrv.ServeHTTP(w, r)
 		})
@@ -227,7 +230,40 @@ func (s *Server) buildMux() *http.ServeMux {
 	return mux
 }
 
+// contentSecurityPolicy locks the WebView2 document down: only self-hosted scripts may run
+// (no inline handlers, no eval), frames/objects/forms are blocked, and connections may only
+// reach the local origin. Remote images/media remain allowed for Markdown content.
+const contentSecurityPolicy = "default-src 'none'; " +
+	"script-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: http: https:; " +
+	"media-src 'self' blob: http: https:; " +
+	"font-src 'self' data:; " +
+	"connect-src 'self'; " +
+	"frame-src 'none'; " +
+	"object-src 'none'; " +
+	"base-uri 'none'; " +
+	"form-action 'none'"
+
+// mediaExtensionAllowlist restricts /media/ to inert image, audio, and video assets so a
+// malicious document cannot load sibling HTML/SVG/JS files as same-origin script containers.
+var mediaExtensionAllowlist = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+	".bmp": true, ".ico": true, ".svg": true, ".avif": true,
+	".mp3": true, ".wav": true, ".ogg": true, ".m4a": true,
+	".mp4": true, ".webm": true,
+}
+
+func setSecurityHeaders(w http.ResponseWriter) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+}
+
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w)
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path != "/"+s.nonce+"/" {
 		http.NotFound(w, r)
 		return
@@ -237,7 +273,6 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Template error", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(data)
 }
@@ -261,6 +296,11 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !mediaExtensionAllowlist[strings.ToLower(filepath.Ext(cleanPath))] {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	fullPath := filepath.Join(baseDir, cleanPath)
 	relToBase, err := filepath.Rel(baseDir, fullPath)
 	if err != nil || relToBase == ".." || strings.HasPrefix(relToBase, ".."+string(filepath.Separator)) {
@@ -268,7 +308,29 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.ServeFile(w, r, fullPath)
+	// Resolve symlinks/junctions and re-check containment so a link inside the document
+	// directory cannot expose files outside it.
+	resolvedBase, baseErr := filepath.EvalSymlinks(baseDir)
+	resolvedFull, fullErr := filepath.EvalSymlinks(fullPath)
+	if baseErr != nil || fullErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+	resolvedRel, relErr := filepath.Rel(resolvedBase, resolvedFull)
+	if relErr != nil || resolvedRel == ".." || strings.HasPrefix(resolvedRel, ".."+string(filepath.Separator)) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	info, statErr := os.Stat(resolvedFull)
+	if statErr != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+
+	setSecurityHeaders(w)
+	// Inert policy for standalone media (notably SVG): even if opened directly, no scripts run.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+	http.ServeFile(w, r, resolvedFull)
 }
 
 func (s *Server) handleAddon(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +348,7 @@ func (s *Server) handleAddon(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	setSecurityHeaders(w)
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, fullPath)
 }

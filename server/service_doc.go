@@ -239,8 +239,14 @@ func (s *Server) HTMLToMarkdown(req HTMLToMarkdownRequest) (HTMLToMarkdownRespon
 }
 
 // FormatMarkdown normalizes Markdown structure and bilingual spacing and returns refreshed HTML.
-func (s *Server) FormatMarkdown(req ContentRequest) (FormatResponse, error) {
-	formatted := parser.FormatMarkdown(req.Content)
+func (s *Server) FormatMarkdown(req FormatRequest) (FormatResponse, error) {
+	opts := parser.FormatOptions{}
+	if req.Options != nil {
+		opts = *req.Options
+	} else {
+		opts.Prose = strings.HasSuffix(strings.ToLower(req.Filename), ".txt") || parser.LooksLikeChineseProse(req.Content)
+	}
+	formatted := parser.FormatMarkdownWithOptions(req.Content, opts)
 	res, err := s.parser.Parse([]byte(formatted))
 	if err != nil {
 		return FormatResponse{}, err
@@ -248,7 +254,7 @@ func (s *Server) FormatMarkdown(req ContentRequest) (FormatResponse, error) {
 	return FormatResponse{
 		OK:        true,
 		Content:   formatted,
-		Changed:   formatted != req.Content,
+		Changed:   formatted != strings.ReplaceAll(strings.ReplaceAll(req.Content, "\r\n", "\n"), "\r", "\n"),
 		HTML:      res.HTML,
 		TOC:       res.TOC,
 		WordCount: res.WordCount,

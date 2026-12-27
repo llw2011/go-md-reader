@@ -91,7 +91,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.3</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.4</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -130,7 +130,38 @@
       <div class="toolbar-right">
         <div class="toolbar-group" role="group" aria-label="视图与排版">
           <button type="button" class="btn" id="edit-btn" aria-pressed="false" aria-label="编辑" data-onclick="[[&quot;toggleEditor&quot;,[]]]" data-tooltip="编辑 / 源码分屏" data-shortcut="Ctrl+E">✏️<span class="btn-label"> 编辑</span></button>
-          <button type="button" class="btn" id="format-btn" aria-label="排版" data-onclick="[[&quot;autoFormatDocument&quot;,[]]]" data-tooltip="一键自动排版" data-shortcut="Ctrl+Shift+F">✨<span class="btn-label"> 排版</span></button>
+          <div class="dropdown format-split-dropdown">
+            <button type="button" class="btn" id="format-btn" aria-label="排版" data-onclick="[[&quot;autoFormatDocument&quot;,[]]]" data-tooltip="一键自动排版" data-shortcut="Ctrl+Shift+F">✨<span class="btn-label"> 排版</span></button>
+            <button type="button" class="btn btn-icon format-caret-btn" id="format-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="排版选项" data-onclick="[[&quot;toggleDropdown&quot;,[&quot;format-menu&quot;,&quot;@event&quot;]]]" data-tooltip="去噪与排版选项">▾</button>
+            <div class="dropdown-menu dropdown-right format-menu" id="format-menu" role="menu" aria-label="排版与去噪选项">
+              <button type="button" class="pref-toggle-row format-apply-row" data-onclick="[[&quot;closeAllDropdowns&quot;,[]],[&quot;autoFormatDocument&quot;,[]]]"><span>✨ 立即排版（Ctrl+Shift+F）</span><span class="format-mode-badge" id="format-mode-hint">TXT</span></button>
+              <div class="editor-pref-sep"></div>
+              <button type="button" class="pref-toggle-row" id="fmt-opt-prose" data-onclick="[[&quot;toggleFormatOption&quot;,[&quot;prose&quot;]]]"><span>中文标点与段落润色</span><span class="pref-state">✓</span></button>
+              <button type="button" class="pref-toggle-row" id="fmt-opt-stripHtml" data-onclick="[[&quot;toggleFormatOption&quot;,[&quot;stripHtml&quot;]]]"><span>去 HTML 标签（保留文字）</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="fmt-opt-stripLinks" data-onclick="[[&quot;toggleFormatOption&quot;,[&quot;stripLinks&quot;]]]"><span>去网址与链接地址</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="fmt-opt-cleanNoise" data-onclick="[[&quot;toggleFormatOption&quot;,[&quot;cleanNoise&quot;]]]"><span>清书站横幅与混淆碎片</span><span class="pref-state"></span></button>
+              <button type="button" class="pref-toggle-row" id="fmt-opt-stripIndent" data-onclick="[[&quot;toggleFormatOption&quot;,[&quot;stripIndent&quot;]]]"><span>去行首缩进（防代码灰框）</span><span class="pref-state"></span></button>
+              <div class="editor-pref-sep"></div>
+              <div class="fmt-custom-block">
+                <div class="fmt-custom-label">内联剔除词（只删词，留正文）</div>
+                <div class="fmt-chip-list" id="fmt-inline-list"></div>
+                <div class="fmt-add-row">
+                  <input type="text" class="toc-filter fmt-custom-input" id="fmt-inline-input" placeholder="站点水印词或 /正则/，回车添加" aria-label="添加内联剔除规则" maxlength="200">
+                  <button type="button" class="btn btn-compact" data-onclick="[[&quot;addFormatCustomRule&quot;,[&quot;inline&quot;]]]">添加</button>
+                </div>
+                <div class="fmt-custom-label">整行剔除（命中即删整行）</div>
+                <div class="fmt-chip-list" id="fmt-line-list"></div>
+                <div class="fmt-add-row">
+                  <input type="text" class="toc-filter fmt-custom-input" id="fmt-line-input" placeholder="广告关键词或 /正则/，回车添加" aria-label="添加整行剔除规则" maxlength="200">
+                  <button type="button" class="btn btn-compact" data-onclick="[[&quot;addFormatCustomRule&quot;,[&quot;line&quot;]]]">添加</button>
+                </div>
+                <div class="fmt-custom-foot">
+                  <span class="fmt-custom-tip">/…/ 按正则匹配，其余按原词</span>
+                  <button type="button" class="fmt-reset-btn" data-onclick="[[&quot;resetFormatOptions&quot;,[]]]">恢复默认</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <button type="button" class="btn" aria-label="搜索" data-onclick="[[&quot;toggleSearch&quot;,[]]]" data-tooltip="页内查找文字" data-shortcut="Ctrl+F">🔍<span class="btn-label"> 搜索</span></button>
           <div class="dropdown">
             <button type="button" class="btn" id="theme-btn" aria-haspopup="true" aria-expanded="false" aria-label="外观" data-onclick="[[&quot;toggleDropdown&quot;,[&quot;theme-menu&quot;,&quot;@event&quot;]]]" data-tooltip="主题、字体与字号设置">
@@ -557,7 +588,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.3</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.4</code></span>
       </div>
 
       <div class="ota-form-stack">

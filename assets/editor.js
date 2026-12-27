@@ -418,6 +418,7 @@ async function runPreviewRender() {
 }
 
 function handleEditorInput() {
+  formatUndoSnapshot = null;
   isEditorDirty = true;
   const editorEl = document.getElementById("editor-textarea");
   markActiveTabDirty(true, editorEl ? editorEl.value : undefined);
@@ -717,6 +718,14 @@ function initEditorEnhancements() {
       return;
     }
 
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+      if (tryUndoLastFormat(textarea)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
+
     if (!e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.toLowerCase();
     let action = "";
@@ -844,7 +853,218 @@ async function insertImageFile(file) {
   }
 }
 
+// --- Format & cleaning options (per file-type toggles + shared custom rules) ---
+
+const FORMAT_OPTS_STORAGE_KEY = "gmr-format-options-v1";
+const FORMAT_OPTION_KEYS = ["prose", "stripHtml", "stripLinks", "cleanNoise", "stripIndent"];
+const DEFAULT_FORMAT_TOGGLES = {
+  txt: { prose: true, stripHtml: true, stripLinks: true, cleanNoise: true, stripIndent: true },
+  md: { prose: false, stripHtml: false, stripLinks: false, cleanNoise: false, stripIndent: false }
+};
+const MAX_FORMAT_RULES = 100;
+let formatUndoSnapshot = null;
+let formatInFlight = false;
+let formatOptionsState = loadFormatOptionsState();
+
+function sanitizeFormatRuleList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== "string") continue;
+    const s = item.trim().slice(0, 200);
+    if (s && !out.includes(s) && out.length < MAX_FORMAT_RULES) out.push(s);
+  }
+  return out;
+}
+
+function loadFormatOptionsState() {
+  const state = {
+    txt: Object.assign({}, DEFAULT_FORMAT_TOGGLES.txt),
+    md: Object.assign({}, DEFAULT_FORMAT_TOGGLES.md),
+    customInline: [],
+    customLines: []
+  };
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(FORMAT_OPTS_STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        for (const kind of ["txt", "md"]) {
+          if (saved && saved[kind] && typeof saved[kind] === "object") {
+            for (const key of FORMAT_OPTION_KEYS) {
+              if (typeof saved[kind][key] === "boolean") state[kind][key] = saved[kind][key];
+            }
+          }
+        }
+        if (saved) {
+          state.customInline = sanitizeFormatRuleList(saved.customInline);
+          state.customLines = sanitizeFormatRuleList(saved.customLines);
+        }
+      }
+    }
+  } catch (e) {}
+  return state;
+}
+
+function saveFormatOptionsState() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(FORMAT_OPTS_STORAGE_KEY, JSON.stringify(formatOptionsState));
+    }
+  } catch (e) {}
+}
+
+function formatKindForCurrentDoc() {
+  const name = String((currentDocData && (currentDocData.filename || currentDocData.filepath)) || "").toLowerCase();
+  return /\.(txt|text)(?:$|[?#])/.test(name) ? "txt" : "md";
+}
+
+function getCurrentFormatOptions() {
+  const toggles = formatOptionsState[formatKindForCurrentDoc()] || DEFAULT_FORMAT_TOGGLES.md;
+  const opts = {
+    customInline: formatOptionsState.customInline.slice(),
+    customLines: formatOptionsState.customLines.slice()
+  };
+  for (const key of FORMAT_OPTION_KEYS) opts[key] = !!toggles[key];
+  return opts;
+}
+
+function renderFormatChipList(listId, kind, rules) {
+  const listEl = document.getElementById(listId);
+  if (!listEl) return;
+  const nodes = [];
+  rules.forEach((rule, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "fmt-chip";
+    const text = document.createElement("span");
+    text.className = "fmt-chip-text";
+    text.textContent = rule;
+    text.title = rule;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "fmt-chip-del";
+    del.setAttribute("aria-label", "移除规则 " + rule);
+    del.setAttribute("data-onclick", JSON.stringify([["removeFormatCustomRule", [kind, idx]]]));
+    del.textContent = "×";
+    chip.appendChild(text);
+    chip.appendChild(del);
+    nodes.push(chip);
+  });
+  listEl.replaceChildren(...nodes);
+}
+
+function renderFormatMenuState() {
+  const kind = formatKindForCurrentDoc();
+  const toggles = formatOptionsState[kind] || DEFAULT_FORMAT_TOGGLES.md;
+  for (const key of FORMAT_OPTION_KEYS) {
+    const row = document.getElementById("fmt-opt-" + key);
+    if (!row) continue;
+    const on = !!toggles[key];
+    row.classList.toggle("checked", on);
+    row.setAttribute("aria-pressed", on ? "true" : "false");
+    const stateEl = row.querySelector(".pref-state");
+    if (stateEl) stateEl.textContent = on ? "✓" : "";
+  }
+  const badge = document.getElementById("format-mode-hint");
+  if (badge) {
+    badge.textContent = kind === "txt" ? "TXT 预设" : "MD 预设";
+    badge.title = ".txt 与 .md 分别记忆排版开关";
+  }
+  renderFormatChipList("fmt-inline-list", "inline", formatOptionsState.customInline);
+  renderFormatChipList("fmt-line-list", "line", formatOptionsState.customLines);
+}
+
+function toggleFormatOption(key) {
+  if (!FORMAT_OPTION_KEYS.includes(key)) return;
+  const kind = formatKindForCurrentDoc();
+  if (!formatOptionsState[kind]) formatOptionsState[kind] = Object.assign({}, DEFAULT_FORMAT_TOGGLES[kind]);
+  formatOptionsState[kind][key] = !formatOptionsState[kind][key];
+  saveFormatOptionsState();
+  renderFormatMenuState();
+}
+
+function resetFormatOptions() {
+  const kind = formatKindForCurrentDoc();
+  formatOptionsState[kind] = Object.assign({}, DEFAULT_FORMAT_TOGGLES[kind]);
+  saveFormatOptionsState();
+  renderFormatMenuState();
+  showToast("✓ 已恢复默认排版开关（自定义剔除词保留）");
+}
+
+function addFormatCustomRule(kind) {
+  const isLine = kind === "line";
+  const input = document.getElementById(isLine ? "fmt-line-input" : "fmt-inline-input");
+  if (!input) return;
+  const value = String(input.value || "").trim().slice(0, 200);
+  if (!value) return;
+  const field = isLine ? "customLines" : "customInline";
+  const list = formatOptionsState[field];
+  if (list.length >= MAX_FORMAT_RULES) {
+    showToast("⚠️ 自定义规则最多保留 " + MAX_FORMAT_RULES + " 条");
+    return;
+  }
+  if (list.includes(value)) {
+    showToast("⚠️ 该剔除规则已存在");
+    input.select();
+    return;
+  }
+  list.push(value);
+  input.value = "";
+  saveFormatOptionsState();
+  renderFormatMenuState();
+  input.focus();
+}
+
+function removeFormatCustomRule(kind, index) {
+  const field = kind === "line" ? "customLines" : "customInline";
+  const list = formatOptionsState[field];
+  const idx = Number(index);
+  if (!Array.isArray(list) || idx < 0 || idx >= list.length) return;
+  list.splice(idx, 1);
+  saveFormatOptionsState();
+  // Defer chip DOM rebuild past the click bubble phase so window outside-click handlers
+  // still see a connected e.target inside .dropdown (avoids closing the menu on chip remove).
+  queueMicrotask(() => renderFormatMenuState());
+}
+
+function initFormatMenuBindings() {
+  [["fmt-inline-input", "inline"], ["fmt-line-input", "line"]].forEach(([id, kind]) => {
+    const input = document.getElementById(id);
+    if (!input || input.dataset.fmtBound) return;
+    input.dataset.fmtBound = "1";
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        addFormatCustomRule(kind);
+      }
+    });
+  });
+}
+
+function tryUndoLastFormat(textarea) {
+  const snap = formatUndoSnapshot;
+  if (!snap || !textarea) return false;
+  if (textarea.value !== snap.after) {
+    formatUndoSnapshot = null;
+    return false;
+  }
+  const curPath = (currentDocData && currentDocData.filepath) || "";
+  if (curPath && snap.filepath && curPath !== snap.filepath) {
+    formatUndoSnapshot = null;
+    return false;
+  }
+  formatUndoSnapshot = null;
+  textarea.value = snap.before;
+  const pos = Math.max(0, Math.min(snap.selStart || 0, snap.before.length));
+  try { textarea.setSelectionRange(pos, pos); } catch (e) {}
+  handleEditorInput();
+  showToast("↩ 已撤销上次排版");
+  return true;
+}
+
 async function autoFormatDocument() {
+  if (formatInFlight) return;
   const textarea = document.getElementById("editor-textarea");
   const rawSource = (isEditorOpen && textarea)
     ? textarea.value
@@ -856,11 +1076,19 @@ async function autoFormatDocument() {
   }
 
   const fmtBtn = document.getElementById("format-btn");
+  const caretBtn = document.getElementById("format-menu-btn");
+  formatInFlight = true;
   if (fmtBtn) fmtBtn.disabled = true;
+  if (caretBtn) caretBtn.disabled = true;
 
   try {
-    const data = await rpcCall("doc.format", { content: rawSource });
+    const data = await rpcCall("doc.format", {
+      content: rawSource,
+      filename: (currentDocData && currentDocData.filename) || "",
+      options: getCurrentFormatOptions()
+    });
     if (!data.changed) {
+      formatUndoSnapshot = null;
       showToast("✓ 排版已很整齐");
       return;
     }
@@ -872,17 +1100,25 @@ async function autoFormatDocument() {
     }
 
     if (textarea) {
-      textarea.focus();
-      textarea.setSelectionRange(0, textarea.value.length);
-      let appliedViaExec = false;
-      try {
-        appliedViaExec = document.execCommand("insertText", false, data.content);
-      } catch (e) {}
-      if (!appliedViaExec || textarea.value !== data.content) {
-        textarea.value = data.content;
+      const prevValue = textarea.value;
+      // Direct value assignment avoids Chromium execCommand full-select undo/layout cost
+      // (which blocked 130k+ char TXT files for tens of seconds). Undo is handled via snapshot.
+      if (prevValue.length + data.content.length <= 8000000) {
+        formatUndoSnapshot = {
+          before: prevValue,
+          after: data.content,
+          filepath: (currentDocData && currentDocData.filepath) || "",
+          selStart: textarea.selectionStart || 0
+        };
+      } else {
+        formatUndoSnapshot = null;
       }
+      textarea.focus();
+      textarea.value = data.content;
       textarea.setSelectionRange(0, 0);
       textarea.scrollTop = 0;
+    } else {
+      formatUndoSnapshot = null;
     }
 
     previewGeneration++;
@@ -906,11 +1142,13 @@ async function autoFormatDocument() {
       metaEl.textContent = `✨ 已自动排版 · ${words.toLocaleString()} 字 · 约 ${estMinutes} 分钟`;
     }
 
-    showToast("✓ 排版完成（Ctrl+Z 撤销，Ctrl+S 保存）");
+    showToast("✓ 排版完成 · Ctrl+Z 可撤销");
   } catch (err) {
-    showToast("❌ 排版失败: " + err.message);
+    showToast("❌ 排版失败: " + (err && err.message ? err.message : err));
   } finally {
+    formatInFlight = false;
     if (fmtBtn) fmtBtn.disabled = false;
+    if (caretBtn) caretBtn.disabled = false;
   }
 }
 
@@ -1513,6 +1751,10 @@ function toggleDropdown(menuId, e) {
   if (!isShown) {
     if (menuId === "recent-menu") {
       renderRecentMenu();
+    }
+    if (menuId === "format-menu") {
+      renderFormatMenuState();
+      initFormatMenuBindings();
     }
     target.style.left = "";
     target.style.right = "";

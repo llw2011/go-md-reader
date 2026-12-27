@@ -3,6 +3,7 @@ package parser
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -21,12 +22,20 @@ var (
 // FormatMarkdown normalizes Markdown structure, whitespace, GFM tables, and CJK/ASCII spacing
 // while keeping YAML/TOML frontmatter, fenced code blocks, math blocks, inline code, and URLs intact.
 func FormatMarkdown(src string) string {
+	return FormatMarkdownWithOptions(src, FormatOptions{})
+}
+
+// FormatMarkdownWithOptions runs FormatMarkdown with extra mode flags (e.g. plain-text prose cleanup).
+func FormatMarkdownWithOptions(src string, opts FormatOptions) string {
 	if strings.TrimSpace(src) == "" {
 		return ""
 	}
 
 	normalized := strings.ReplaceAll(src, "\r\n", "\n")
 	normalized = strings.ReplaceAll(normalized, "\r", "\n")
+	if opts.HasPreClean() {
+		normalized = preCleanFormatText(normalized, opts)
+	}
 	lines := strings.Split(normalized, "\n")
 
 	var out []string
@@ -153,7 +162,7 @@ func FormatMarkdown(src string) string {
 				if cleanText == "" {
 					out = append(out, hashes)
 				} else {
-					out = append(out, hashes+" "+formatInlineText(cleanText))
+					out = append(out, hashes+" "+formatInlineForMode(cleanText, opts.Prose))
 				}
 				if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "" {
 					out = append(out, "")
@@ -178,7 +187,11 @@ func FormatMarkdown(src string) string {
 			if len(out) > 0 && out[len(out)-1] != "" {
 				out = append(out, "")
 			}
-			out = append(out, trimmed)
+			if opts.Prose {
+				out = append(out, "---")
+			} else {
+				out = append(out, trimmed)
+			}
 			if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "" {
 				out = append(out, "")
 			}
@@ -188,13 +201,34 @@ func FormatMarkdown(src string) string {
 
 		// 8. Blockquotes (`> ...`).
 		if strings.HasPrefix(trimmed, ">") {
-			out = append(out, formatBlockquoteLine(line))
+			out = append(out, formatBlockquoteLine(line, opts.Prose))
 			i++
 			continue
 		}
 
 		// 9. Normal / list / prose line.
-		out = append(out, formatBodyLine(line))
+		if opts.Prose {
+			if !isListLikeLine(line) {
+				group, nextIdx := collectProseLineGroup(lines, i)
+				parts := splitProseSeparatorRuns(group)
+				for idx, seg := range parts {
+					formatted := formatInlineForMode(seg, true)
+					if formatted == "" {
+						continue
+					}
+					if idx < len(parts)-1 && strings.HasSuffix(formatted, "，") {
+						formatted = strings.TrimSuffix(formatted, "，") + "。"
+					}
+					if len(out) > 0 && out[len(out)-1] != "" {
+						out = append(out, "")
+					}
+					out = append(out, formatted)
+				}
+				i = nextIdx
+				continue
+			}
+		}
+		out = append(out, formatBodyLine(line, opts.Prose))
 		i++
 	}
 
@@ -243,7 +277,7 @@ func isSetextUnderline(trimmed string) bool {
 	return true
 }
 
-func formatBlockquoteLine(line string) string {
+func formatBlockquoteLine(line string, prose bool) string {
 	trimmed := strings.TrimRight(line, " \t")
 	leadingEnd := 0
 	for leadingEnd < len(trimmed) && (trimmed[leadingEnd] == ' ' || trimmed[leadingEnd] == '\t') {
@@ -267,12 +301,12 @@ func formatBlockquoteLine(line string) string {
 		if tail == "" {
 			return prefix + m[1]
 		}
-		return prefix + m[1] + " " + formatInlineText(tail)
+		return prefix + m[1] + " " + formatInlineForMode(tail, prose)
 	}
-	return prefix + formatBodyLine(rest)
+	return prefix + formatBodyLine(rest, prose)
 }
 
-func formatBodyLine(line string) string {
+func formatBodyLine(line string, prose bool) string {
 	trimmedRight := strings.TrimRight(line, " \t")
 	if trimmedRight == "" {
 		return ""
@@ -284,20 +318,20 @@ func formatBodyLine(line string) string {
 		// Do not alter CLI-style flags like `--verbose` if `-` is followed by `-` (caught by [^\s+-]),
 		// or negative numbers like `-123` / `-0.5`.
 		if marker == "-" && len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
-			return formatInlineText(trimmedRight)
+			return formatInlineForMode(trimmedRight, prose)
 		}
 		if marker == "+" && len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
-			return formatInlineText(trimmedRight)
+			return formatInlineForMode(trimmedRight, prose)
 		}
-		return indent + marker + " " + formatListRest(rest)
+		return indent + marker + " " + formatListRest(rest, prose)
 	}
 
 	// Bullet list with 2+ spaces or single space after marker.
 	if m := reBulletMultiSpace.FindStringSubmatch(trimmedRight); m != nil {
-		return m[1] + m[2] + " " + formatListRest(m[3])
+		return m[1] + m[2] + " " + formatListRest(m[3], prose)
 	}
 	if m := reBulletNormal.FindStringSubmatch(trimmedRight); m != nil {
-		return m[1] + m[2] + " " + formatListRest(m[3])
+		return m[1] + m[2] + " " + formatListRest(m[3], prose)
 	}
 
 	// Ordered list (`1.第一项` -> `1. 第一项`, `1.   item` -> `1. item`).
@@ -305,21 +339,21 @@ func formatBodyLine(line string) string {
 		indent, num, delim, rest := m[1], m[2], m[3], m[4]
 		if rest != "" {
 			if rest[0] == ' ' || rest[0] == '\t' {
-				return indent + num + delim + " " + formatListRest(strings.TrimLeft(rest, " \t"))
+				return indent + num + delim + " " + formatListRest(strings.TrimLeft(rest, " \t"), prose)
 			}
 			// Guard against decimals/versions at line start (e.g., `2.0版本`).
 			if rest[0] < '0' || rest[0] > '9' {
-				return indent + num + delim + " " + formatListRest(rest)
+				return indent + num + delim + " " + formatListRest(rest, prose)
 			}
 		}
 	}
 
 	// Preserve leading indentation on continuation lines while formatting text.
 	leading := len(trimmedRight) - len(strings.TrimLeft(trimmedRight, " \t"))
-	return trimmedRight[:leading] + formatInlineText(trimmedRight[leading:])
+	return trimmedRight[:leading] + formatInlineForMode(trimmedRight[leading:], prose)
 }
 
-func formatListRest(rest string) string {
+func formatListRest(rest string, prose bool) string {
 	rest = strings.TrimSpace(rest)
 	if m := reTaskBox.FindStringSubmatch(rest); m != nil {
 		state := m[1]
@@ -332,7 +366,86 @@ func formatListRest(rest string) string {
 		if tail == "" {
 			return "[" + state + "]"
 		}
-		return "[" + state + "] " + formatInlineText(tail)
+		return "[" + state + "] " + formatInlineForMode(tail, prose)
 	}
-	return formatInlineText(rest)
+	return formatInlineForMode(rest, prose)
+}
+
+func isListLikeLine(line string) bool {
+	trimmed := strings.TrimRight(line, " \t")
+	if m := reBulletNoSpace.FindStringSubmatch(trimmed); m != nil {
+		rest := m[3]
+		if (m[2] == "-" || m[2] == "+") && len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
+			return false
+		}
+		return true
+	}
+	if reBulletMultiSpace.MatchString(trimmed) || reBulletNormal.MatchString(trimmed) {
+		return true
+	}
+	if m := reOrderedLine.FindStringSubmatch(trimmed); m != nil {
+		rest := m[4]
+		if rest != "" && (rest[0] == ' ' || rest[0] == '\t' || rest[0] < '0' || rest[0] > '9') {
+			return true
+		}
+	}
+	return false
+}
+
+// collectProseLineGroup merges hard-wrapped continuation lines of long prose
+// (non-blank lines >= 40 runes that do not end at sentence-final punctuation)
+// so wrapped TXT exports are not chopped into tiny pseudo-paragraphs. Explicit
+// blank lines and structural Markdown lines always stay boundaries. Pass 1 emits
+// one joined line separated by blank lines, so the operation is strictly idempotent.
+func collectProseLineGroup(lines []string, start int) (string, int) {
+	cur := strings.TrimSpace(lines[start])
+	j := start + 1
+	for j < len(lines) {
+		nextLine := strings.TrimSpace(lines[j])
+		if nextLine == "" || isProseBoundaryLine(lines, j) || endsWithSentenceTerminal(cur) || utf8.RuneCountInString(cur) < 40 {
+			break
+		}
+		sep := ""
+		lastR, _ := utf8.DecodeLastRuneInString(cur)
+		firstR, _ := utf8.DecodeRuneInString(nextLine)
+		if isASCIIAlphaNum(lastR) && isASCIIAlphaNum(firstR) {
+			sep = " "
+		}
+		cur = cur + sep + nextLine
+		j++
+	}
+	return cur, j
+}
+
+func endsWithSentenceTerminal(s string) bool {
+	rs := []rune(strings.TrimRight(s, " \t"))
+	if len(rs) == 0 {
+		return false
+	}
+	switch rs[len(rs)-1] {
+	case '。', '！', '?', '？', '!', '…', '.', '"', '”', '’':
+		return true
+	}
+	return false
+}
+
+func isProseBoundaryLine(lines []string, idx int) bool {
+	line := lines[idx]
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, ">") || trimmed == "$$" {
+		return true
+	}
+	if isListLikeLine(line) || reHRLine.MatchString(line) || reFenceStart.MatchString(line) {
+		return true
+	}
+	if isSetextUnderline(trimmed) {
+		return true
+	}
+	if m := reHeadingLine.FindStringSubmatch(line); m != nil && !strings.HasPrefix(m[2], "#") && !strings.HasPrefix(m[2], "!") {
+		return true
+	}
+	if idx+1 < len(lines) && looksLikeTableRow(line) && isTableDelimiterLine(lines[idx+1]) {
+		return true
+	}
+	return false
 }

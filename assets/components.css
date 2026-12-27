@@ -954,6 +954,130 @@ body.editor-vertical.editor-only .editor-pane {
   margin: 4px 2px;
 }
 
+/* Format split button + options menu */
+.format-split-dropdown {
+  display: inline-flex;
+  align-items: center;
+}
+.format-split-dropdown #format-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.format-split-dropdown .format-caret-btn {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-left: -1px;
+  padding: 4px 5px;
+  min-inline-size: 24px;
+  font-size: 10px;
+}
+.format-split-dropdown .btn:hover,
+.format-split-dropdown .btn:active {
+  transform: none;
+}
+.format-menu {
+  min-width: 290px;
+  max-width: 350px;
+}
+.format-apply-row {
+  font-weight: 600;
+}
+.format-mode-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.fmt-custom-block {
+  padding: 2px 4px 4px;
+}
+.fmt-custom-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin: 6px 2px 5px;
+}
+.fmt-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.fmt-chip-list:empty {
+  margin-bottom: 0;
+}
+.fmt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  background: var(--accent-tint);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+}
+.fmt-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+.fmt-chip-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.fmt-chip-del:hover {
+  color: var(--text-main);
+}
+.fmt-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fmt-add-row .btn {
+  flex-shrink: 0;
+}
+.fmt-custom-input.toc-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.fmt-custom-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 2px 2px;
+}
+.fmt-custom-tip {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.fmt-reset-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.fmt-reset-btn:hover {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
 /* Local history list */
 .history-list {
   max-height: 58vh;

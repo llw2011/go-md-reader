@@ -60,7 +60,15 @@ type SiblingsResponse struct {
 
 // ContentRequest passes raw Markdown text for preview or formatting.
 type ContentRequest struct {
-	Content string `json:"content"`
+	Content  string `json:"content"`
+	Filename string `json:"filename,omitempty"`
+}
+
+// FormatRequest carries raw text plus optional explicit formatting/cleaning options.
+type FormatRequest struct {
+	Content  string                `json:"content"`
+	Filename string                `json:"filename,omitempty"`
+	Options  *parser.FormatOptions `json:"options,omitempty"`
 }
 
 // PreviewResponse holds rendered HTML, TOC, and word count for live preview.

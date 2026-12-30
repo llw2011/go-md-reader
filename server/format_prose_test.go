@@ -23,7 +23,7 @@ func TestFormatRPCTxtFilenameEnablesProse(t *testing.T) {
 	if !strings.Contains(resp.Content, "“清晨的风很轻”，") || strings.Contains(resp.Content, "****************") {
 		t.Fatalf("expected Chinese quotes and paragraph split, got:/n%s", resp.Content)
 	}
-	if !strings.Contains(resp.HTML, "<p>") {
+	if !strings.Contains(resp.HTML, "<p data-sl=") {
 		t.Fatalf("expected paragraph HTML tags in preview, got: %s", resp.HTML)
 	}
 }

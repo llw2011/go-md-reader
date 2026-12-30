@@ -212,6 +212,50 @@ function calcSyncedScrollTop(srcTop, srcScrollHeight, srcClientHeight, dstScroll
   return Math.round(ratio * dstMax);
 }
 
+// buildMonotonicSyncPairs builds a strictly increasing (line, pos) table starting at
+// (0, startPos) so forward and reverse interpolation stay smooth and monotonic.
+function buildMonotonicSyncPairs(rawPoints, totalLines, startPos) {
+  const total = Math.max(1, Math.floor(Number(totalLines) || 1));
+  const start = Number.isFinite(startPos) ? startPos : 0;
+  const byLine = new Map();
+  for (const p of Array.isArray(rawPoints) ? rawPoints : []) {
+    if (!p || !Number.isFinite(p.line) || !Number.isFinite(p.pos)) continue;
+    const ln = Math.floor(p.line);
+    if (ln < 0 || ln >= total) continue;
+    if (!byLine.has(ln) || p.pos < byLine.get(ln)) byLine.set(ln, p.pos);
+  }
+  const sortedLines = Array.from(byLine.keys()).sort((a, b) => a - b);
+  const out = [{ line: 0, pos: start }];
+  for (const ln of sortedLines) {
+    const last = out[out.length - 1];
+    const pos = byLine.get(ln);
+    if (ln <= last.line || pos <= last.pos) continue;
+    out.push({ line: ln, pos });
+  }
+  return out;
+}
+
+// interpolateSyncValue maps a coordinate on one side to the other via piecewise linear interpolation.
+function interpolateSyncValue(points, fromKey, toKey, x) {
+  const list = Array.isArray(points) ? points : [];
+  if (list.length === 0) return 0;
+  const value = Number(x) || 0;
+  if (list.length === 1 || value <= list[0][fromKey]) return list[0][toKey];
+  const lastIdx = list.length - 1;
+  if (value >= list[lastIdx][fromKey]) return list[lastIdx][toKey];
+  let lo = 0;
+  let hi = lastIdx;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid][fromKey] <= value) lo = mid; else hi = mid;
+  }
+  const f0 = list[lo][fromKey];
+  const f1 = list[hi][fromKey];
+  if (f1 <= f0) return list[lo][toKey];
+  const t = (value - f0) / (f1 - f0);
+  return list[lo][toKey] + t * (list[hi][toKey] - list[lo][toKey]);
+}
+
 function computeTOCParents(items) {
   const list = Array.isArray(items) ? items : [];
   const out = list.map((it, idx) => ({

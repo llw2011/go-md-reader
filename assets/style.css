@@ -26,6 +26,14 @@
   padding: 20px 28px;
 }
 
+.markdown-body [id] {
+  scroll-margin-top: 16px;
+}
+
+.editor-pane.active ~ .content-area .markdown-body [id] {
+  scroll-margin-top: 58px;
+}
+
 .markdown-body > :first-child,
 .markdown-body > .print-doc-header + * {
   margin-top: 0 !important;

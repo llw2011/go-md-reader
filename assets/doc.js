@@ -785,13 +785,18 @@ function scrollToHeading(e, id) {
         textarea.focus();
         textarea.setSelectionRange(pos, pos);
         const lh = typeof editorLineHeightPx === "function" ? editorLineHeightPx(textarea) : 23;
-        textarea.scrollTop = Math.max(0, (lineIdx - 2) * lh);
+        const targetLeftTop = Math.max(0, (lineIdx - 2) * lh);
+        if (typeof setProgrammaticScroll === "function") setProgrammaticScroll(textarea, "editor", targetLeftTop);
+        else textarea.scrollTop = targetLeftTop;
         if (typeof updateEditorStatus === "function") updateEditorStatus();
         if (typeof editorMode !== "undefined" && editorMode === "split") {
           const target = document.getElementById(id);
           const scroller = document.getElementById("content-area");
           if (target && scroller && typeof offsetTopWithin === "function") {
-            scroller.scrollTop = Math.max(0, offsetTopWithin(target, scroller) - 16);
+            const inset = typeof previewSyncInset === "function" ? previewSyncInset(scroller) : 56;
+            const destTop = Math.max(0, offsetTopWithin(target, scroller) - inset);
+            if (typeof setProgrammaticScroll === "function") setProgrammaticScroll(scroller, "preview", destTop);
+            else scroller.scrollTop = destTop;
           }
         }
         history.replaceState(null, null, `#${id}`);

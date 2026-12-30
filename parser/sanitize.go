@@ -181,11 +181,14 @@ func sanitizeAttributes(tag string, attrs []html.Attribute) []html.Attribute {
 		if seen[key] {
 			continue
 		}
-		ok := key == "class" || key == "title"
+		ok := key == "class" || key == "title" || key == "data-sl"
 		if !ok && allowed != nil {
 			ok = allowed[key]
 		}
 		if !ok {
+			continue
+		}
+		if key == "data-sl" && !isDigits(a.Val) {
 			continue
 		}
 
@@ -381,4 +384,16 @@ func isSafeMediaURL(raw string) bool {
 	default:
 		return false
 	}
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

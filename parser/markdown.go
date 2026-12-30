@@ -4,6 +4,8 @@ import (
 	"bytes"
 	stdhtml "html"
 	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
@@ -13,6 +15,7 @@ import (
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
@@ -90,7 +93,8 @@ func extractNodeText(n ast.Node, source []byte) string {
 
 // Parse processes raw markdown and returns HTML + TOC + word count
 func (p *MarkdownParser) Parse(source []byte) (*ParseResult, error) {
-	frontmatterHTML, body := extractFrontmatter(source)
+	frontmatterHTML, body, lineOffset := extractFrontmatter(source)
+	lineStarts := buildLineStartOffsets(body)
 	reader := text.NewReader(body)
 	doc := p.md.Parser().Parse(reader)
 
@@ -100,6 +104,14 @@ func (p *MarkdownParser) Parse(source []byte) (*ParseResult, error) {
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
+		}
+
+		switch n.Kind() {
+		case ast.KindHeading, ast.KindParagraph, ast.KindListItem, ast.KindThematicBreak, east.KindTable:
+			if off, ok := nodeStartOffset(n); ok {
+				ln := lineOffset + offsetToLineIndex(lineStarts, off)
+				n.SetAttributeString("data-sl", strconv.Itoa(ln))
+			}
 		}
 
 		switch n.Kind() {
@@ -157,11 +169,12 @@ type fmEntry struct {
 }
 
 // extractFrontmatter parses a leading YAML frontmatter block into a safe HTML summary card.
-func extractFrontmatter(source []byte) (string, []byte) {
+// The third return value is the 0-based source line index where the returned body begins.
+func extractFrontmatter(source []byte) (string, []byte, int) {
 	trimmed := bytes.TrimPrefix(source, []byte("\xEF\xBB\xBF"))
 	normalized := strings.ReplaceAll(string(trimmed), "\r\n", "\n")
 	if !strings.HasPrefix(normalized, "---\n") {
-		return "", source
+		return "", source, 0
 	}
 
 	rest := normalized[4:]
@@ -172,9 +185,13 @@ func extractFrontmatter(source []byte) (string, []byte) {
 			endIdx = len(rest) - 4
 			endLen = 4
 		} else {
-			return "", source
+			return "", source, 0
 		}
 	}
+
+	bodyStart := 4 + endIdx + endLen
+	lineOffset := strings.Count(normalized[:bodyStart], "\n")
+	body := []byte(rest[endIdx+endLen:])
 
 	block := rest[:endIdx]
 	lines := strings.Split(block, "\n")
@@ -197,7 +214,7 @@ func extractFrontmatter(source []byte) (string, []byte) {
 	}
 
 	if len(entries) == 0 {
-		return "", source
+		return "", source, 0
 	}
 
 	var sb strings.Builder
@@ -210,7 +227,45 @@ func extractFrontmatter(source []byte) (string, []byte) {
 		sb.WriteString(`</span></div>`)
 	}
 	sb.WriteString(`</div></details>`)
-	return sb.String(), []byte(rest[endIdx+endLen:])
+	return sb.String(), body, lineOffset
+}
+
+func buildLineStartOffsets(b []byte) []int {
+	starts := []int{0}
+	for i, c := range b {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	return starts
+}
+
+func offsetToLineIndex(lineStarts []int, off int) int {
+	idx := sort.Search(len(lineStarts), func(i int) bool { return lineStarts[i] > off }) - 1
+	if idx < 0 {
+		return 0
+	}
+	return idx
+}
+
+// nodeStartOffset finds the byte offset in the parsed source where a block begins,
+// descending into container nodes (such as ListItem) that own no direct line segments.
+func nodeStartOffset(n ast.Node) (int, bool) {
+	if n == nil {
+		return 0, false
+	}
+	if lines := n.Lines(); lines != nil && lines.Len() > 0 {
+		return lines.At(0).Start, true
+	}
+	if t, ok := n.(*ast.Text); ok {
+		return t.Segment.Start, true
+	}
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		if off, ok := nodeStartOffset(c); ok {
+			return off, true
+		}
+	}
+	return 0, false
 }
 
 // rewriteLocalMediaURL converts relative local image paths into properly segment-escaped /media/ URLs.

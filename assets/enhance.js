@@ -109,9 +109,6 @@ function initScrollProgress() {
   const bar = document.getElementById("progress-bar");
 
   container.addEventListener("scroll", () => {
-    if (typeof syncScrollRatio === "function") {
-      syncScrollRatio("preview");
-    }
 
     if (!scrollProgressRaf) {
       scrollProgressRaf = requestAnimationFrame(() => {

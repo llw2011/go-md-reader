@@ -317,8 +317,8 @@
 
 .preview-header {
   display: none;
-  position: sticky;
-  top: 0;
+  position: relative;
+  flex-shrink: 0;
   z-index: 15;
   width: 100%;
   height: 44px;
@@ -336,8 +336,29 @@
   container-name: preview-bar;
 }
 
-.editor-pane.active ~ .content-area .preview-header {
+.editor-pane.active ~ .preview-pane .preview-header {
   display: flex;
+}
+
+.preview-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--bg-color);
+}
+
+.preview-pane .content-area {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.preview-statusbar .es-progress {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .preview-header-title {
@@ -499,6 +520,7 @@ body.editor-split .editor-pane.active {
   max-width: 70%;
 }
 
+body.editor-only .preview-pane,
 body.editor-only .content-area {
   display: none;
 }

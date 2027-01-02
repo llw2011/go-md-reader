@@ -498,7 +498,7 @@ function buildReleaseGuideMarkdown(ver) {
 
 async function openReleaseGuideTab() {
   closeAllDropdowns();
-  let ver = "v2.7.5";
+  let ver = "v2.7.6";
   try {
     const cfg = await rpcCall("ota.config.get");
     if (cfg && cfg.currentVersion) ver = cfg.currentVersion;

@@ -793,7 +793,7 @@ function scrollToHeading(e, id) {
           const target = document.getElementById(id);
           const scroller = document.getElementById("content-area");
           if (target && scroller && typeof offsetTopWithin === "function") {
-            const inset = typeof previewSyncInset === "function" ? previewSyncInset(scroller) : 56;
+            const inset = typeof previewSyncInset === "function" ? previewSyncInset() : 12;
             const destTop = Math.max(0, offsetTopWithin(target, scroller) - inset);
             if (typeof setProgrammaticScroll === "function") setProgrammaticScroll(scroller, "preview", destTop);
             else scroller.scrollTop = destTop;

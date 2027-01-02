@@ -117,6 +117,11 @@ function initScrollProgress() {
         const scrollHeight = container.scrollHeight - container.clientHeight;
         const progress = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0;
         bar.style.width = `${progress}%`;
+        const psProgress = document.getElementById("ps-progress");
+        if (psProgress) {
+          const label = `${Math.round(progress)}%`;
+          if (psProgress.textContent !== label) psProgress.textContent = label;
+        }
 
         const headings = document.querySelectorAll(".markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4");
         let currentId = "";

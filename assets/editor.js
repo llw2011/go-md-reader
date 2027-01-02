@@ -3,7 +3,6 @@ let scrollSyncRaf = 0;
 let scrollSyncSource = "editor";
 let lastScrollSyncDriver = "editor";
 const programmaticScrollTargets = { editor: null, preview: null };
-let editorVisualRowsCache = { text: null, width: 0, height: 0, styleKey: "", rows: [] };
 let editorAnchors = [];
 let editorAnchorsSource = null;
 let editorLineHeightCache = 0;
@@ -154,20 +153,14 @@ function offsetTopWithin(el, container) {
   return el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
 }
 
-function previewSyncInset(previewEl) {
-  const header = document.getElementById("preview-header");
-  if (header && header.getClientRects().length > 0 && getComputedStyle(header).display !== "none") {
-    return header.offsetHeight + 12;
-  }
-  return 16;
+function previewSyncInset() {
+  return 12;
 }
 
 function setProgrammaticScroll(el, id, top) {
   const clamped = Math.round(Math.max(0, Math.min(top, Math.max(0, el.scrollHeight - el.clientHeight))));
-  if (Math.abs(el.scrollTop - clamped) < 1) {
-    if (programmaticScrollTargets[id] != null && Math.abs(programmaticScrollTargets[id] - el.scrollTop) <= 2) {
-      programmaticScrollTargets[id] = null;
-    }
+  if (Math.abs(el.scrollTop - clamped) < 2) {
+    programmaticScrollTargets[id] = null;
     return;
   }
   programmaticScrollTargets[id] = clamped;
@@ -178,106 +171,6 @@ function isProgrammaticScroll(id, el) {
   const target = programmaticScrollTargets[id];
   programmaticScrollTargets[id] = null;
   return target != null && Math.abs(el.scrollTop - target) <= 2;
-}
-
-// Measure logical source line -> visual pixel offset in the textarea via an offscreen mirror
-// that shares width, font, padding and wrapping rules. Only refreshed when text or metrics change.
-function getEditorVisualRows(editorEl, totalLines) {
-  const cs = getComputedStyle(editorEl);
-  const styleKey = [
-    cs.fontFamily, cs.fontSize, cs.fontWeight, cs.letterSpacing, cs.lineHeight,
-    cs.tabSize, cs.whiteSpace, cs.wordBreak, cs.overflowWrap,
-    cs.paddingLeft, cs.paddingRight, cs.paddingTop, cs.paddingBottom
-  ].join("|");
-  const width = editorEl.clientWidth;
-  const height = editorEl.clientHeight;
-  const cache = editorVisualRowsCache;
-  if (cache.text === editorEl.value && cache.width === width && cache.height === height && cache.styleKey === styleKey && cache.rows.length) {
-    return cache.rows;
-  }
-
-  let mirror = document.getElementById("editor-sync-mirror");
-  if (!mirror) {
-    mirror = document.createElement("div");
-    mirror.id = "editor-sync-mirror";
-    mirror.setAttribute("aria-hidden", "true");
-    document.body.appendChild(mirror);
-  }
-  mirror.style.cssText = "position:fixed;left:-100000px;top:0;height:auto;margin:0;border:0;visibility:hidden;pointer-events:none;z-index:-1;overflow:visible;";
-  mirror.style.boxSizing = "border-box";
-  mirror.style.width = width + "px";
-  mirror.style.fontFamily = cs.fontFamily;
-  mirror.style.fontSize = cs.fontSize;
-  mirror.style.fontWeight = cs.fontWeight;
-  mirror.style.fontStyle = cs.fontStyle;
-  mirror.style.letterSpacing = cs.letterSpacing;
-  mirror.style.lineHeight = cs.lineHeight;
-  mirror.style.tabSize = cs.tabSize;
-  mirror.style.whiteSpace = cs.whiteSpace || "pre-wrap";
-  mirror.style.wordBreak = cs.wordBreak || "normal";
-  mirror.style.overflowWrap = cs.overflowWrap || "normal";
-  mirror.style.padding = cs.paddingTop + " " + cs.paddingRight + " " + cs.paddingBottom + " " + cs.paddingLeft;
-  mirror.style.textAlign = cs.textAlign || "left";
-
-  const lines = (editorEl.value || "").replace(/\r\n?/g, "\n").split("\n");
-  const total = Math.max(totalLines, lines.length);
-  const sampleSet = new Set([0, total - 1]);
-  const step = Math.max(1, Math.ceil(total / 600));
-  for (let i = 0; i < total; i += step) sampleSet.add(i);
-  for (const h of extractSourceHeadings(editorEl.value || "")) sampleSet.add(h.line);
-
-  const parts = [];
-  for (let i = 0; i < lines.length; i++) {
-    const ln = lines[i].replace(/\r$/, "");
-    const text = escapeHtml(ln);
-    if (sampleSet.has(i) && ln.length > 0) {
-      parts.push('<span data-sl="', String(i), '">', text, "</span>");
-    } else {
-      parts.push(text);
-    }
-    if (i < lines.length - 1) parts.push("\n");
-  }
-  mirror.innerHTML = parts.join("");
-
-  const padTop = parseFloat(cs.paddingTop) || 0;
-  const raw = [];
-  mirror.querySelectorAll("span[data-sl]").forEach((span) => {
-    raw.push({ line: Number(span.getAttribute("data-sl")), pos: Math.max(0, span.offsetTop - padTop) });
-  });
-  const rows = buildMonotonicSyncPairs(raw, total, 0);
-  editorVisualRowsCache = { text: editorEl.value, width, height, styleKey, rows };
-  return rows;
-}
-
-let previewSyncAnchorCache = { root: null, html: null, items: [] };
-
-function collectPreviewSyncRows(previewEl, totalLines, inset) {
-  const root = document.getElementById("content");
-  const htmlSig = typeof lastRenderedHTML !== "undefined" ? lastRenderedHTML : null;
-  let cache = previewSyncAnchorCache;
-  if (cache.root !== root || (htmlSig != null && cache.html !== htmlSig)) {
-    const items = [];
-    previewEl.querySelectorAll("#content [data-sl]").forEach((el) => {
-      if (el.parentElement && el.parentElement.closest("#content [data-sl]")) return;
-      const ln = Number(el.getAttribute("data-sl"));
-      if (Number.isFinite(ln)) items.push({ el, line: ln });
-    });
-    cache = { root, html: htmlSig, items };
-    previewSyncAnchorCache = cache;
-  }
-  const pvTop = previewEl.getBoundingClientRect().top;
-  const pvScroll = previewEl.scrollTop;
-  const raw = [];
-  let stale = false;
-  for (const item of cache.items) {
-    if (!item.el.isConnected) { stale = true; break; }
-    raw.push({ line: item.line, pos: item.el.getBoundingClientRect().top - pvTop + pvScroll - inset });
-  }
-  if (stale) {
-    previewSyncAnchorCache = { root: null, html: null, items: [] };
-    return collectPreviewSyncRows(previewEl, totalLines, inset);
-  }
-  return buildMonotonicSyncPairs(raw, totalLines, 0);
 }
 
 function syncScrollRatio(sourceId, force = false) {
@@ -291,6 +184,8 @@ function syncScrollRatio(sourceId, force = false) {
   scrollSyncRaf = requestAnimationFrame(runSyncScrollFrame);
 }
 
+// Keep both scrollbars at the same height: identical track rectangles (44px toolbar + 26px statusbar
+// on each side) plus proportional scrollTop mapping, symmetric in both directions.
 function runSyncScrollFrame() {
   scrollSyncRaf = 0;
   if (!isEditorOpen || !scrollSyncEnabled || editorMode === "only") return;
@@ -299,30 +194,11 @@ function runSyncScrollFrame() {
   const previewEl = document.getElementById("content-area");
   if (!editorEl || !previewEl) return;
 
-  const text = editorEl.value || "";
-  let totalLines = 1;
-  for (let idx = text.indexOf("\n"); idx !== -1; idx = text.indexOf("\n", idx + 1)) totalLines++;
-  const inset = previewSyncInset(previewEl);
-  const previewRows = collectPreviewSyncRows(previewEl, totalLines, inset);
-
   if (sourceId === "preview") {
-    if (previewRows.length >= 2) {
-      const line = interpolateSyncValue(previewRows, "pos", "line", previewEl.scrollTop);
-      const editorRows = getEditorVisualRows(editorEl, totalLines);
-      setProgrammaticScroll(editorEl, "editor", interpolateSyncValue(editorRows, "line", "pos", line));
-    } else {
-      setProgrammaticScroll(editorEl, "editor", calcSyncedScrollTop(
-        previewEl.scrollTop, previewEl.scrollHeight, previewEl.clientHeight,
-        editorEl.scrollHeight, editorEl.clientHeight
-      ));
-    }
-    return;
-  }
-
-  if (previewRows.length >= 2) {
-    const editorRows = getEditorVisualRows(editorEl, totalLines);
-    const line = interpolateSyncValue(editorRows, "pos", "line", editorEl.scrollTop);
-    setProgrammaticScroll(previewEl, "preview", interpolateSyncValue(previewRows, "line", "pos", line));
+    setProgrammaticScroll(editorEl, "editor", calcSyncedScrollTop(
+      previewEl.scrollTop, previewEl.scrollHeight, previewEl.clientHeight,
+      editorEl.scrollHeight, editorEl.clientHeight
+    ));
   } else {
     setProgrammaticScroll(previewEl, "preview", calcSyncedScrollTop(
       editorEl.scrollTop, editorEl.scrollHeight, editorEl.clientHeight,

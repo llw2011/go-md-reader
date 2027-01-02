@@ -21,7 +21,7 @@
   transition: max-width 0.2s ease;
 }
 
-.editor-pane.active ~ .content-area .markdown-body {
+.editor-pane.active ~ .preview-pane .markdown-body {
   max-width: 100%;
   padding: 20px 28px;
 }
@@ -30,8 +30,8 @@
   scroll-margin-top: 16px;
 }
 
-.editor-pane.active ~ .content-area .markdown-body [id] {
-  scroll-margin-top: 58px;
+.editor-pane.active ~ .preview-pane .markdown-body [id] {
+  scroll-margin-top: 16px;
 }
 
 .markdown-body > :first-child,
@@ -452,6 +452,7 @@
     overflow: visible !important;
   }
 
+  .preview-pane,
   .content-area {
     padding: 0 !important;
     margin: 0 !important;

@@ -37,8 +37,6 @@ function loadRpcSandbox(overrides = {}) {
     arrayBufferToBase64: vm.runInContext(`arrayBufferToBase64`, ctx),
     describeLoadError: vm.runInContext(`describeLoadError`, ctx),
     calcSyncedScrollTop: vm.runInContext(`calcSyncedScrollTop`, ctx),
-    buildMonotonicSyncPairs: vm.runInContext(`buildMonotonicSyncPairs`, ctx),
-    interpolateSyncValue: vm.runInContext(`interpolateSyncValue`, ctx),
     computeTOCParents: vm.runInContext(`computeTOCParents`, ctx),
     filterCommandItems: vm.runInContext(`filterCommandItems`, ctx),
     classifyDocumentLink: vm.runInContext(`classifyDocumentLink`, ctx),
@@ -307,33 +305,12 @@ test("calcTooltipPosition centers, clamps edge overflow with arrowX tracking, an
   assert.deepEqual({ ...flippedTop }, { left: 360, top: 640, placement: "top", arrowX: 60 });
 });
 
-test("sync pair table stays monotonic and interpolates in both directions", () => {
+test("proportional scrollbar sync round-trips within 1px so scrollbars never oscillate", () => {
   const env = loadRpcSandbox();
-  const table = env.buildMonotonicSyncPairs(
-    [
-      { line: 10, pos: 40 },
-      { line: 2, pos: 30 },
-      { line: 5, pos: 100 },
-      { line: 5, pos: 999 }, // duplicate line keeps smaller pos then monotonic filter
-      { line: 9, pos: 90 }, // backwards pos dropped
-      { line: 20, pos: 400 },
-      { line: 99, pos: 6200 } // last block anchor preserved verbatim, never clipped by maxScroll
-    ],
-    100,
-    0
-  );
-  for (let i = 1; i < table.length; i++) {
-    assert.ok(table[i].line > table[i - 1].line, "lines strictly increasing");
-    assert.ok(table[i].pos > table[i - 1].pos, "positions strictly increasing");
+  // Editor track: 600px client, 5000px scroll (max 4400); preview track: 600px client, 12000px scroll (max 11400)
+  for (const srcTop of [0, 1, 37, 1234, 2200, 4399, 4400]) {
+    const pv = env.calcSyncedScrollTop(srcTop, 5000, 600, 12000, 600);
+    const back = env.calcSyncedScrollTop(pv, 12000, 600, 5000, 600);
+    assert.ok(Math.abs(back - srcTop) <= 1, `round trip drift too large for ${srcTop}: ${back}`);
   }
-  assert.equal(table[0].line, 0);
-  assert.equal(table[table.length - 1].line, 99);
-  assert.equal(table[table.length - 1].pos, 6200);
-
-  assert.equal(env.interpolateSyncValue(table, "line", "pos", 5), 100);
-  assert.equal(env.interpolateSyncValue(table, "pos", "line", 100), 5);
-  assert.ok(Math.abs(env.interpolateSyncValue(table, "line", "pos", 7.5) - 150) < 1e-9);
-  assert.ok(Math.abs(env.interpolateSyncValue(table, "pos", "line", 150) - 7.5) < 1e-9);
-  assert.equal(env.interpolateSyncValue(table, "line", "pos", -50), 0);
-  assert.equal(env.interpolateSyncValue(table, "line", "pos", 9999), 6200);
 });

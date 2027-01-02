@@ -91,7 +91,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.5</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.6</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -456,7 +456,7 @@
     <div class="editor-splitter" id="editor-splitter" role="separator" aria-orientation="vertical" aria-label="拖动调整编辑区宽度（双击重置）" title="拖动调整宽度（双击重置）"></div>
 
     <!-- Main Content Area -->
-    <main class="content-area" id="content-area">
+    <section class="preview-pane" id="preview-pane">
       <div class="preview-header" id="preview-header">
         <span class="preview-header-title">👁️<span class="preview-title-text"> 实时预览</span></span>
         <div class="preview-header-actions">
@@ -489,9 +489,15 @@
           <button type="button" class="btn btn-compact" data-onclick="[[&quot;closeEditor&quot;,[]]]" aria-label="回到阅读模式" data-tooltip="回到阅读模式" data-shortcut="Ctrl+E">✕<span class="preview-btn-label preview-btn-secondary-label"> 关闭分屏</span></button>
         </div>
       </div>
-      <article class="markdown-body" id="content"></article>
-      <button id="back-to-top" data-onclick="[[&quot;scrollToTop&quot;,[]]]" title="回到顶部">↑</button>
-    </main>
+      <main class="content-area" id="content-area">
+        <article class="markdown-body" id="content"></article>
+        <button id="back-to-top" data-onclick="[[&quot;scrollToTop&quot;,[]]]" title="回到顶部">↑</button>
+      </main>
+      <div class="editor-statusbar preview-statusbar" id="preview-statusbar">
+        <span class="es-item">预览</span>
+        <span class="es-item es-progress" id="ps-progress">0%</span>
+      </div>
+    </section>
     </div>
   </div>
 
@@ -588,7 +594,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.5</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.6</code></span>
       </div>
 
       <div class="ota-form-stack">

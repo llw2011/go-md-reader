@@ -47,6 +47,11 @@ function loadRpcSandbox(overrides = {}) {
     applySmartEnter: vm.runInContext(`applySmartEnter`, ctx),
     applyMarkdownLinkOrImage: vm.runInContext(`applyMarkdownLinkOrImage`, ctx),
     clampMenuPosition: vm.runInContext(`clampMenuPosition`, ctx),
+    extractFirstHeadingTitle: vm.runInContext(`extractFirstHeadingTitle`, ctx),
+    computeTabDisplayTitle: vm.runInContext(`computeTabDisplayTitle`, ctx),
+    toggleTaskLineInText: vm.runInContext(`toggleTaskLineInText`, ctx),
+    buildInlineStyleString: vm.runInContext(`buildInlineStyleString`, ctx),
+    computePageTurnDelta: vm.runInContext(`computePageTurnDelta`, ctx),
     calcTooltipPosition: vm.runInContext(`calcTooltipPosition`, ctx)
   };
 }
@@ -303,6 +308,72 @@ test("calcTooltipPosition centers, clamps edge overflow with arrowX tracking, an
 
   const flippedTop = env.calcTooltipPosition({ left: 400, top: 680, width: 40, height: 28, bottom: 708 }, 120, 32, 1280, 720, 8);
   assert.deepEqual({ ...flippedTop }, { left: 360, top: 640, placement: "top", arrowX: 60 });
+});
+
+test("extractFirstHeadingTitle skips frontmatter/fences, strips inline markup and truncates", () => {
+  const env = loadRpcSandbox();
+  const src = [
+    "---",
+    "title: fake",
+    "---",
+    "## 前置二级标题不算",
+    "```markdown",
+    "# 围栏内假标题",
+    "```",
+    "## 二级不算",
+    "# **真实** `标题` [链接](https://example.com) &amp; *斜体* ###",
+    "# 第二个 H1"
+  ].join("\n");
+  assert.equal(env.extractFirstHeadingTitle(src), "真实 标题 链接 & 斜体");
+  assert.equal(env.extractFirstHeadingTitle("---\n---\n## 只有二级"), "");
+  const long = "# " + "长".repeat(80);
+  assert.equal(Array.from(env.extractFirstHeadingTitle(long, 20)).length, 21);
+  assert.equal(env.computeTabDisplayTitle("a.md", src, "heading"), "真实 标题 链接 & 斜体");
+  assert.equal(env.computeTabDisplayTitle("a.md", "正文无标题", "heading"), "a.md");
+  assert.equal(env.computeTabDisplayTitle("a.md", src, "filename"), "a.md");
+});
+
+test("toggleTaskLineInText flips only target checkbox line across CRLF/ordered/indent variants", () => {
+  const env = loadRpcSandbox();
+  const src = "- [ ] a\r\n  - [x] b\r\n1. [X] c\r\nplain [ ] text";
+  assert.equal(env.toggleTaskLineInText(src, 0, true).text, "- [x] a\n  - [x] b\n1. [X] c\nplain [ ] text");
+  assert.equal(env.toggleTaskLineInText(src, 1, false).text, "- [ ] a\n  - [ ] b\n1. [X] c\nplain [ ] text");
+  assert.equal(env.toggleTaskLineInText(src, 2, false).text, "- [ ] a\n  - [x] b\n1. [ ] c\nplain [ ] text");
+  assert.equal(env.toggleTaskLineInText(src, 3, true).changed, false);
+});
+
+test("buildInlineStyleString emits compact inline CSS and skips transparent/default noise", () => {
+  const env = loadRpcSandbox();
+  const s = env.buildInlineStyleString({
+    fontFamily: "Inter, sans-serif", fontSize: "16px", fontWeight: "400", fontStyle: "normal",
+    lineHeight: "1.7", color: "rgb(30, 41, 59)", textAlign: "center",
+    backgroundColor: "rgba(0, 0, 0, 0)", marginBottom: "12px", paddingLeft: "0px",
+    borderBottomWidth: "1px", borderBottomStyle: "solid", borderBottomColor: "rgb(226, 232, 240)"
+  }, "p");
+  assert.ok(s.includes("font-family: Inter, sans-serif"));
+  assert.ok(s.includes("text-align: center"));
+  assert.ok(!s.includes("font-weight"));
+  assert.ok(!s.includes("background-color"));
+  assert.ok(s.includes("margin-bottom: 12px"));
+  assert.ok(!s.includes("padding-left"));
+  assert.ok(s.includes("border-bottom: 1px solid rgb(226, 232, 240)"));
+});
+
+test("computePageTurnDelta pages on Space/PgDn/PgUp and yields to inputs/modals/editor-only", () => {
+  const env = loadRpcSandbox();
+  const base = { activeTag: "BODY", clientHeight: 800 };
+  assert.equal(env.computePageTurnDelta({ ...base, key: " " }), 704);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", shiftKey: true }), -704);
+  assert.equal(env.computePageTurnDelta({ ...base, key: "PageDown" }), 704);
+  assert.equal(env.computePageTurnDelta({ ...base, key: "PageUp" }), -704);
+  // Focused button gets page-turned on Space instead of clicking (Enter still activates).
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", activeTag: "BUTTON" }), 704);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", activeTag: "TEXTAREA" }), 0);
+  assert.equal(env.computePageTurnDelta({ ...base, key: "PageDown", activeTag: "INPUT" }), 0);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", isContentEditable: true }), 0);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", overlayOpen: true }), 0);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " ", editorOnly: true }), 0);
+  assert.equal(env.computePageTurnDelta({ ...base, key: " " + "a" }), 0);
 });
 
 test("proportional scrollbar sync round-trips within 1px so scrollbars never oscillate", () => {

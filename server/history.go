@@ -30,6 +30,8 @@ type historyMetaItem struct {
 	CreatedAt string `json:"createdAt"`
 	Size      int    `json:"size"`
 	Preview   string `json:"preview"`
+	Note      string `json:"note,omitempty"`
+	Hidden    bool   `json:"hidden,omitempty"`
 }
 
 // historyStore keeps bounded per-file snapshots of saved content under DataDir/history.
@@ -151,6 +153,33 @@ func (h *historyStore) List(docPath string) []historyMetaItem {
 		}
 	}
 	return out
+}
+
+// UpdateMeta updates the note and/or hidden flag of one snapshot metadata entry.
+func (h *historyStore) UpdateMeta(docPath, id string, note *string, hidden *bool) (historyMetaItem, error) {
+	if !historyIDPattern.MatchString(id) {
+		return historyMetaItem{}, errors.New("历史版本编号无效")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	dir := h.dirForPath(docPath)
+	items := h.readMeta(dir)
+	for i := range items {
+		if items[i].ID != id {
+			continue
+		}
+		if note != nil {
+			items[i].Note = cleanHistoryNote(*note)
+		}
+		if hidden != nil {
+			items[i].Hidden = *hidden
+		}
+		if err := h.writeMeta(dir, items); err != nil {
+			return historyMetaItem{}, errors.New("保存历史元数据失败")
+		}
+		return items[i], nil
+	}
+	return historyMetaItem{}, errors.New("未找到对应历史版本")
 }
 
 func (h *historyStore) Get(docPath, id string) (string, error) {

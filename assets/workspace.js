@@ -153,6 +153,176 @@ function initWorkspaceTree() {
 }
 
 // --- Local history versions ---
+let currentHistoryPath = "";
+
+let historyIncludeHidden = false;
+let historyHiddenCount = 0;
+
+function buildHistoryItemHTML(it, idx) {
+  const noteBadge = it.note ? `<span class="history-note-badge" title="${escapeHtml(it.note)}">🏷️ ${escapeHtml(it.note)}</span>` : "";
+  const hiddenBadge = it.hidden ? `<span class="history-note-badge">已隐藏</span>` : "";
+  return `
+    <div class="history-item${it.hidden ? " history-item-hidden" : ""}">
+      <div class="history-item-head">
+        <div class="history-item-meta">
+          <strong>${escapeHtml(it.createdAt)}</strong>
+          <span>${formatFileSize(it.size || 0)}</span>
+          ${noteBadge}${hiddenBadge}
+        </div>
+        <div class="history-item-actions">
+          <button type="button" class="btn btn-compact" data-history-view="${idx}">查看内容</button>
+          <button type="button" class="btn btn-compact" data-history-diff="${idx}" data-diff-target="current">对比当前</button>
+          <button type="button" class="btn btn-compact" data-history-diff="${idx}" data-diff-target="prev">对比上版</button>
+          <button type="button" class="btn btn-compact" data-history-note-toggle="${idx}">备注</button>
+          <button type="button" class="btn btn-compact" data-history-hide="${idx}">${it.hidden ? "取消隐藏" : "隐藏"}</button>
+          <button type="button" class="btn btn-compact btn-primary" data-history-restore="${idx}">恢复到编辑器</button>
+        </div>
+      </div>
+      <div class="history-item-preview">${escapeHtml(it.preview || "(无文本摘要)")}</div>
+      <div class="history-note-row" id="history-note-row-${idx}" style="display:none;">
+        <input type="text" class="history-note-input" id="history-note-input-${idx}" maxlength="120" placeholder="给这个版本起个名字，例如：发布前定稿" value="${escapeHtml(it.note || "")}" />
+        <button type="button" class="btn btn-compact btn-primary" data-history-note-save="${idx}">保存备注</button>
+      </div>
+      <pre class="history-item-content" id="history-preview-${idx}" style="display:none;"></pre>
+      <div class="history-diff-box" id="history-diff-${idx}" style="display:none;"></div>
+    </div>`;
+}
+
+function buildHistoryDiffHTML(res, boxKey) {
+  const lines = Array.isArray(res && res.lines) ? res.lines : [];
+  const added = (res && res.added) || 0;
+  const removed = (res && res.removed) || 0;
+  const oldLabel = escapeHtml((res && res.oldLabel) || "旧版本");
+  const newLabel = escapeHtml((res && res.newLabel) || "新版本");
+  let html = `<div class="diff-summary"><span class="diff-legend">${oldLabel} → ${newLabel}</span><span class="diff-stat-add">+${added}</span><span class="diff-stat-del">-${removed}</span></div>`;
+  if (added === 0 && removed === 0) {
+    html += `<div class="diff-empty-note">两边内容完全一致，没有差异</div>`;
+    return html;
+  }
+
+  const rowHTML = (l) => {
+    const cls = l.type === "add" ? "diff-add" : (l.type === "del" ? "diff-del" : "diff-same");
+    const sign = l.type === "add" ? "+" : (l.type === "del" ? "-" : " ");
+    return `<div class="diff-row ${cls}"><span class="diff-ln">${l.oldLine || ""}</span><span class="diff-ln">${l.newLine || ""}</span><span class="diff-sign">${sign}</span><span class="diff-text">${escapeHtml(l.text)}</span></div>`;
+  };
+
+  let i = 0;
+  let gapSeq = 0;
+  while (i < lines.length) {
+    if (lines[i].type !== "same") {
+      html += rowHTML(lines[i]);
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < lines.length && lines[j].type === "same") j++;
+    const run = lines.slice(i, j);
+    if (run.length > 8) {
+      const gapId = "history-gap-" + String(boxKey) + "-" + (gapSeq++);
+      run.slice(0, 2).forEach(l => { html += rowHTML(l); });
+      html += `<div class="diff-gap-bar" data-history-gap="${gapId}" data-gap-count="${run.length - 4}">⋯ 中间 ${run.length - 4} 行未变化，点击展开 ⋯</div>`;
+      html += `<div id="${gapId}" style="display:none;">`;
+      run.slice(2, run.length - 2).forEach(l => { html += rowHTML(l); });
+      html += `</div>`;
+      run.slice(run.length - 2).forEach(l => { html += rowHTML(l); });
+    } else {
+      run.forEach(l => { html += rowHTML(l); });
+    }
+    i = j;
+  }
+  return html;
+}
+
+async function reloadHistoryList() {
+  const listEl = document.getElementById("history-list");
+  if (!listEl) return;
+  const docPath = currentHistoryPath || (currentDocData && currentDocData.filepath) || "";
+  try {
+    const res = await rpcCall("history.list", { path: docPath, includeHidden: historyIncludeHidden });
+    currentHistoryItems = (res && res.items) || [];
+    historyHiddenCount = (res && res.hiddenCount) || 0;
+  } catch (err) {
+    listEl.innerHTML = `<div style="padding:20px; color:var(--danger,#dc2626);">${escapeHtml(err.message)}</div>`;
+    return;
+  }
+
+  const toolbar = `
+    <div class="history-toolbar">
+      <span>${historyIncludeHidden ? "已显示包含隐藏版本在内的全部快照" : "每次保存自动留档，相同内容不重复记录"}</span>
+      ${historyHiddenCount > 0 ? `<button type="button" class="btn btn-compact" data-history-toggle-hidden="1">${historyIncludeHidden ? "收起隐藏版本" : `显示已隐藏（${historyHiddenCount}）`}</button>` : ""}
+    </div>`;
+  if (currentHistoryItems.length === 0) {
+    listEl.innerHTML = toolbar + `<div style="padding:24px; text-align:center; color:var(--text-muted); font-size:13px;">${historyHiddenCount > 0 ? "可见快照为空，可点击上方按钮查看已隐藏版本" : "暂无历史快照，保存文档一次后即可在此查看历史版本"}</div>`;
+  } else {
+    listEl.innerHTML = toolbar + currentHistoryItems.map((it, idx) => buildHistoryItemHTML(it, idx)).join("");
+  }
+}
+
+function bindHistoryListEvents(listEl) {
+  if (listEl.dataset.bound) return;
+  listEl.dataset.bound = "1";
+  listEl.addEventListener("click", async (e) => {
+    const viewBtn = e.target.closest("[data-history-view]");
+    if (viewBtn) {
+      await toggleHistoryPreview(Number(viewBtn.getAttribute("data-history-view")));
+      return;
+    }
+    const restoreBtn = e.target.closest("[data-history-restore]");
+    if (restoreBtn) {
+      await restoreHistoryVersion(Number(restoreBtn.getAttribute("data-history-restore")));
+      return;
+    }
+    const diffBtn = e.target.closest("[data-history-diff]");
+    if (diffBtn) {
+      await toggleHistoryDiff(Number(diffBtn.getAttribute("data-history-diff")), diffBtn.getAttribute("data-diff-target") || "current");
+      return;
+    }
+    const gapBar = e.target.closest("[data-history-gap]");
+    if (gapBar) {
+      const target = document.getElementById(gapBar.getAttribute("data-history-gap"));
+      if (target) {
+        const open = target.style.display !== "none";
+        target.style.display = open ? "none" : "block";
+        const count = Number(gapBar.getAttribute("data-gap-count")) || 0;
+        gapBar.textContent = open ? `⋯ 中间 ${count} 行未变化，点击展开 ⋯` : "▲ 收起未变化内容 ▲";
+      }
+      return;
+    }
+    const noteToggle = e.target.closest("[data-history-note-toggle]");
+    if (noteToggle) {
+      const idx = Number(noteToggle.getAttribute("data-history-note-toggle"));
+      const row = document.getElementById("history-note-row-" + idx);
+      if (row) {
+        row.style.display = row.style.display === "none" ? "flex" : "none";
+        const inp = document.getElementById("history-note-input-" + idx);
+        if (inp && row.style.display !== "none") inp.focus();
+      }
+      return;
+    }
+    const noteSave = e.target.closest("[data-history-note-save]");
+    if (noteSave) {
+      await saveHistoryNote(Number(noteSave.getAttribute("data-history-note-save")));
+      return;
+    }
+    const hideBtn = e.target.closest("[data-history-hide]");
+    if (hideBtn) {
+      await toggleHistoryItemHidden(Number(hideBtn.getAttribute("data-history-hide")));
+      return;
+    }
+    if (e.target.closest("[data-history-toggle-hidden]")) {
+      historyIncludeHidden = !historyIncludeHidden;
+      await reloadHistoryList();
+    }
+  });
+  listEl.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    const inp = e.target.closest(".history-note-input");
+    if (!inp) return;
+    e.preventDefault();
+    const m = inp.id.match(/(\d+)$/);
+    if (m) await saveHistoryNote(Number(m[1]));
+  });
+}
 
 async function showHistoryModal() {
   closeAllDropdowns();
@@ -165,49 +335,88 @@ async function showHistoryModal() {
     showToast("⚠️ 文档保存到磁盘后才能使用本地历史版本");
     return;
   }
+  currentHistoryPath = docPath;
   const sub = document.getElementById("history-subtitle");
-  if (sub) sub.textContent = docPath + " · 每次保存自动留档（最多 30 份，相同内容不重复记录）。恢复后需在编辑器中保存才写回磁盘。";
+  if (sub) sub.textContent = docPath + " · 恢复后需在编辑器中保存才写回磁盘。";
   modal.classList.add("show");
   listEl.innerHTML = `<div style="padding:20px; text-align:center; color:var(--text-muted);">正在加载…</div>`;
+  bindHistoryListEvents(listEl);
+  await reloadHistoryList();
+}
+
+async function toggleHistoryDiff(idx, target) {
+  const box = document.getElementById("history-diff-" + idx);
+  const item = currentHistoryItems[idx];
+  if (!box || !item) return;
+  if (box.style.display !== "none" && box.dataset.target === target) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  box.innerHTML = `<div style="padding:14px; color:var(--text-muted); font-size:12px;">正在计算差异…</div>`;
   try {
-    const res = await rpcCall("history.list", { path: docPath });
-    currentHistoryItems = (res && res.items) || [];
-    if (currentHistoryItems.length === 0) {
-      listEl.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted); font-size:13px;">暂无历史快照，保存文档一次后即可在此查看历史版本</div>`;
+    const docPath = (currentDocData && currentDocData.filepath) || "";
+    const params = { path: docPath, id: item.id, target };
+    if (target === "current") {
+      const ta = document.getElementById("editor-textarea");
+      if (isEditorDirty && ta) params.currentContent = ta.value;
+    }
+    const res = await rpcCall("history.diff", params);
+    if (!res || !res.ok) {
+      box.innerHTML = `<div style="padding:12px; color:var(--text-muted); font-size:12px;">${escapeHtml((res && res.error) || "暂时无法生成差异对比")}</div>`;
       return;
     }
-    listEl.innerHTML = currentHistoryItems.map((it, idx) => `
-      <div class="history-item">
-        <div class="history-item-head">
-          <div class="history-item-meta">
-            <strong>${escapeHtml(it.createdAt)}</strong>
-            <span>${formatFileSize(it.size || 0)}</span>
-          </div>
-          <div class="history-item-actions">
-            <button type="button" class="btn btn-compact" data-history-view="${idx}">查看内容</button>
-            <button type="button" class="btn btn-compact btn-primary" data-history-restore="${idx}">恢复到编辑器</button>
-          </div>
-        </div>
-        <div class="history-item-preview">${escapeHtml(it.preview || "(无文本摘要)")}</div>
-        <pre class="history-item-content" id="history-preview-${idx}" style="display:none;"></pre>
-      </div>
-    `).join("");
-    if (!listEl.dataset.bound) {
-      listEl.dataset.bound = "1";
-      listEl.addEventListener("click", async (e) => {
-        const viewBtn = e.target.closest("[data-history-view]");
-        if (viewBtn) {
-          await toggleHistoryPreview(Number(viewBtn.getAttribute("data-history-view")));
-          return;
+    box.dataset.target = target;
+    box.innerHTML = buildHistoryDiffHTML(res, idx);
+  } catch (err) {
+    box.innerHTML = `<div style="padding:12px; color:var(--danger,#dc2626); font-size:12px;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function saveHistoryNote(idx) {
+  const item = currentHistoryItems[idx];
+  const inp = document.getElementById("history-note-input-" + idx);
+  if (!item || !inp) return;
+  try {
+    const res = await rpcCall("history.updateMeta", { path: currentHistoryPath, id: item.id, note: inp.value });
+    if (res && res.ok) {
+      item.note = (res.item && res.item.note) || "";
+      const row = document.getElementById("history-note-row-" + idx);
+      const prevFocus = document.activeElement;
+      if (row) row.style.display = "none";
+      // Update badge in place without destroying open diff/preview panels.
+      const metaEl = inp.closest(".history-item").querySelector(".history-item-meta");
+      if (metaEl) {
+        let badge = metaEl.querySelector(".history-note-badge");
+        if (item.note) {
+          if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "history-note-badge";
+            metaEl.appendChild(badge);
+          }
+          badge.textContent = "🏷️ " + item.note;
+          badge.title = item.note;
+        } else if (badge) {
+          badge.remove();
         }
-        const restoreBtn = e.target.closest("[data-history-restore]");
-        if (restoreBtn) {
-          await restoreHistoryVersion(Number(restoreBtn.getAttribute("data-history-restore")));
-        }
-      });
+      }
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+      showToast(item.note ? "✓ 已保存版本备注" : "✓ 已清除版本备注");
     }
   } catch (err) {
-    listEl.innerHTML = `<div style="padding:20px; color:var(--danger,#dc2626);">${escapeHtml(err.message)}</div>`;
+    showToast("❌ 备注保存失败: " + err.message);
+  }
+}
+
+async function toggleHistoryItemHidden(idx) {
+  const item = currentHistoryItems[idx];
+  if (!item) return;
+  try {
+    await rpcCall("history.updateMeta", { path: currentHistoryPath, id: item.id, hidden: !item.hidden });
+    await reloadHistoryList();
+    showToast(item.hidden ? "✓ 已恢复显示该快照" : "✓ 已隐藏该快照（不删除文件内容）");
+  } catch (err) {
+    showToast("❌ 操作失败: " + err.message);
   }
 }
 
@@ -498,7 +707,7 @@ function buildReleaseGuideMarkdown(ver) {
 
 async function openReleaseGuideTab() {
   closeAllDropdowns();
-  let ver = "v2.7.6";
+  let ver = "v2.7.7";
   try {
     const cfg = await rpcCall("ota.config.get");
     if (cfg && cfg.currentVersion) ver = cfg.currentVersion;

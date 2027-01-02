@@ -88,6 +88,7 @@ let uiPrefsCache = {
   fontSize: 16,
   fontFamily: "sans",
   contentWidth: "standard",
+  tabTitleMode: "filename",
   sidebarHidden: false,
   sidebarWidth: 292,
   editorSplit: 50,
@@ -660,6 +661,125 @@ function extractSourceHeadings(source) {
     }
   }
   return out;
+}
+
+// stripInlineMarkdownForTitle removes common inline Markdown syntax from a heading label.
+function stripInlineMarkdownForTitle(text) {
+  let s = String(text || "");
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+  s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  s = s.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
+  s = s.replace(/`+([^`]+)`+/g, "$1");
+  s = s.replace(/<[^>]+>/g, "");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1");
+  s = s.replace(/~~([^~]+)~~/g, "$1");
+  s = s.replace(/\*([^*]+)\*/g, "$1");
+  s = s.replace(/(^|\s)_([^_]+)_(?=\s|$|[,.;:!?，。；：！？])/g, "$1$2");
+  s = s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return s.replace(/\s+/g, " ").trim();
+}
+
+// extractFirstHeadingTitle returns the cleaned first H1 title (skipping frontmatter/fences), or "".
+function extractFirstHeadingTitle(source, maxLen = 60) {
+  const heads = extractSourceHeadings(source);
+  const h1 = heads.find(h => h.level === 1);
+  if (!h1) return "";
+  const clean = stripInlineMarkdownForTitle(h1.text);
+  if (!clean) return "";
+  const limit = Number(maxLen) > 0 ? Number(maxLen) : 60;
+  const chars = Array.from(clean);
+  return chars.length > limit ? chars.slice(0, limit).join("").trimEnd() + "…" : clean;
+}
+
+// computeTabDisplayTitle resolves the label for a tab/window title according to mode.
+function computeTabDisplayTitle(filename, source, mode, maxLen = 60) {
+  if (mode === "heading") {
+    const h1 = extractFirstHeadingTitle(source, maxLen);
+    if (h1) return h1;
+  }
+  return String(filename || "未命名草稿.md");
+}
+
+// toggleTaskLineInText flips [ ]/[x] on a 0-based line; returns { text, changed }.
+function toggleTaskLineInText(source, line, checked) {
+  const lines = String(source == null ? "" : source).replace(/\r\n?/g, "\n").split("\n");
+  if (!Number.isInteger(line) || line < 0 || line >= lines.length) return { text: lines.join("\n"), changed: false };
+  const m = lines[line].match(/^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/);
+  if (!m) return { text: lines.join("\n"), changed: false };
+  const mark = checked ? "x" : " ";
+  lines[line] = lines[line].replace(m[0], m[1] + "[" + mark + "]");
+  return { text: lines.join("\n"), changed: true };
+}
+
+// buildInlineStyleString converts a computed-style map into a compact inline CSS string for rich copy.
+function buildInlineStyleString(cs, tagName) {
+  if (!cs) return "";
+  const tag = String(tagName || "").toLowerCase();
+  const get = (k) => String(cs[k] == null ? "" : cs[k]).trim();
+  const parts = [];
+  const push = (k, v) => { if (v) parts.push(`${k}: ${v}`); };
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+  const ff = get("fontFamily");
+  const fz = get("fontSize");
+  const fw = get("fontWeight");
+  const fst = get("fontStyle");
+  const lh = get("lineHeight");
+  const col = get("color");
+  if (ff && tag !== "code" && tag !== "pre") push("font-family", ff);
+  if (fz) push("font-size", fz);
+  if (fw && fw !== "400" && fw !== "normal") push("font-weight", fw);
+  if (fst && fst !== "normal") push("font-style", fst);
+  if (lh && lh !== "normal") push("line-height", lh);
+  if (col) push("color", col);
+
+  const ta = get("textAlign");
+  if (ta && ta !== "start" && ta !== "left") push("text-align", ta);
+  const td = get("textDecorationLine");
+  if (td && td !== "none") push("text-decoration", td);
+
+  const bg = get("backgroundColor");
+  if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") push("background-color", bg);
+
+  const blockish = /^(p|h[1-6]|blockquote|pre|ul|ol|li|table|thead|tbody|tr|th|td|div)$/.test(tag);
+  if (blockish) {
+    for (const side of ["top", "right", "bottom", "left"]) {
+      const mv = get("margin" + cap(side));
+      const pv = get("padding" + cap(side));
+      if (mv && mv !== "0px") push(`margin-${side}`, mv);
+      if (pv && pv !== "0px") push(`padding-${side}`, pv);
+      const bw = get("border" + cap(side) + "Width");
+      const bs = get("border" + cap(side) + "Style");
+      const bc = get("border" + cap(side) + "Color");
+      if (bw && bw !== "0px" && bs && bs !== "none") {
+        push(`border-${side}`, `${bw} ${bs} ${bc || col || "currentColor"}`);
+      }
+    }
+  }
+  const br = get("borderRadius");
+  if (br && br !== "0px") push("border-radius", br);
+  if (tag === "table") push("border-collapse", "collapse");
+  if (tag === "ul" || tag === "ol") {
+    const lst = get("listStyleType");
+    if (lst && lst !== "none") push("list-style-type", lst);
+  }
+  if (tag === "pre") push("white-space", "pre-wrap");
+  return parts.join("; ");
+}
+
+// computePageTurnDelta decides whether Space/PageUp/PageDown should page the reader view,
+// returning signed pixel offset (0 = let browser/default control behavior run).
+function computePageTurnDelta(opts) {
+  if (!opts || opts.overlayOpen || opts.editorOnly || opts.isContentEditable) return 0;
+  const tag = String(opts.activeTag || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return 0;
+  let dir = 0;
+  if (opts.key === "PageDown") dir = 1;
+  else if (opts.key === "PageUp") dir = -1;
+  else if (opts.key === " " || opts.code === "Space") dir = opts.shiftKey ? -1 : 1;
+  if (dir === 0) return 0;
+  const ch = Number(opts.clientHeight) > 0 ? Number(opts.clientHeight) : 600;
+  return dir * Math.max(120, Math.round(ch * 0.88));
 }
 
 // pairHeadingsWithTOC maps source heading lines to rendered TOC anchor ids in document order.

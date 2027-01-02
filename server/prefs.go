@@ -22,6 +22,7 @@ type UIPrefs struct {
 	FontSize        int               `json:"fontSize"`
 	FontFamily      string            `json:"fontFamily"`
 	ContentWidth    string            `json:"contentWidth"`
+	TabTitleMode    string            `json:"tabTitleMode"`
 	SidebarHidden   bool              `json:"sidebarHidden"`
 	SidebarWidth    int               `json:"sidebarWidth"`
 	EditorSplit     int               `json:"editorSplit"`
@@ -42,6 +43,7 @@ type prefsPatch struct {
 	FontSize        *int               `json:"fontSize,omitempty"`
 	FontFamily      *string            `json:"fontFamily,omitempty"`
 	ContentWidth    *string            `json:"contentWidth,omitempty"`
+	TabTitleMode    *string            `json:"tabTitleMode,omitempty"`
 	SidebarHidden   *bool              `json:"sidebarHidden,omitempty"`
 	SidebarWidth    *int               `json:"sidebarWidth,omitempty"`
 	EditorSplit     *int               `json:"editorSplit,omitempty"`
@@ -80,6 +82,7 @@ func newUIPrefsStore(filePath string) *uiPrefsStore {
 			FontSize:        16,
 			FontFamily:      "sans",
 			ContentWidth:    "standard",
+			TabTitleMode:    "filename",
 			SidebarWidth:    292,
 			EditorSplit:     50,
 			EditorSplitDir:  "horizontal",
@@ -106,6 +109,13 @@ func normalizeContentWidth(v string) string {
 	default:
 		return "standard"
 	}
+}
+
+func normalizeTabTitleMode(v string) string {
+	if v == "heading" {
+		return "heading"
+	}
+	return "filename"
 }
 
 func normalizeEditorSplitDir(v string) string {
@@ -139,6 +149,7 @@ func (st *uiPrefsStore) loadLocked() {
 	}
 	st.prefs.FontFamily = normalizeFontFamily(loaded.FontFamily)
 	st.prefs.ContentWidth = normalizeContentWidth(loaded.ContentWidth)
+	st.prefs.TabTitleMode = normalizeTabTitleMode(loaded.TabTitleMode)
 	st.prefs.SidebarHidden = loaded.SidebarHidden
 	if loaded.SidebarWidth >= 200 && loaded.SidebarWidth <= 520 {
 		st.prefs.SidebarWidth = loaded.SidebarWidth
@@ -234,6 +245,9 @@ func (st *uiPrefsStore) applyPatch(p prefsPatch) UIPrefs {
 	}
 	if p.ContentWidth != nil {
 		st.prefs.ContentWidth = normalizeContentWidth(*p.ContentWidth)
+	}
+	if p.TabTitleMode != nil {
+		st.prefs.TabTitleMode = normalizeTabTitleMode(*p.TabTitleMode)
 	}
 	if p.SidebarHidden != nil {
 		st.prefs.SidebarHidden = *p.SidebarHidden

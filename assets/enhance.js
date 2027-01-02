@@ -403,3 +403,310 @@ ${cssText}
     showToast("❌ 导出失败: " + err.message);
   }
 }
+
+// --- Interactive GFM Task Checkboxes (preview click -> source write-back) ---
+let taskToggleChain = Promise.resolve();
+
+function enhanceTaskCheckboxes() {
+  const contentEl = document.getElementById("content");
+  if (!contentEl) return;
+  contentEl.querySelectorAll('input[type="checkbox"]').forEach(input => {
+    const li = input.closest("li[data-sl]");
+    if (!li) return;
+    input.disabled = false;
+    input.classList.add("task-interactive");
+    input.title = "点击切换任务状态并写回文件";
+  });
+  if (!contentEl.__gmrTaskBound) {
+    contentEl.__gmrTaskBound = true;
+    contentEl.addEventListener("change", (ev) => {
+      const input = ev.target;
+      if (!input || !input.matches || !input.matches('input[type="checkbox"].task-interactive')) return;
+      handleTaskCheckboxToggle(input);
+    });
+  }
+}
+
+function handleTaskCheckboxToggle(input) {
+  const li = input.closest("li[data-sl]");
+  if (!li || !currentDocData || !currentDocData.hasFile) return;
+  const line = parseInt(li.getAttribute("data-sl"), 10);
+  if (!Number.isInteger(line)) return;
+  const checked = !!input.checked;
+  const docPath = currentDocData.filepath || "";
+  const canWriteDisk = !currentDocData.isMemory && !currentDocData.isConverted &&
+    docPath && docPath !== "(拖拽导入内容)" && /\.(md|markdown|txt)$/i.test(docPath);
+
+  taskToggleChain = taskToggleChain.then(async () => {
+    try {
+      if (canWriteDisk) {
+        await writeTaskCheckboxToDisk(docPath, line, checked, input);
+      } else {
+        await toggleTaskCheckboxInDraft(line, checked, input);
+      }
+    } catch (err) {
+      input.checked = !checked;
+      showToast("❌ 勾选保存失败: " + (err && err.message ? err.message : err));
+    }
+  });
+}
+
+async function writeTaskCheckboxToDisk(docPath, line, checked, input) {
+  const scrollContainer = document.getElementById("content-area");
+  const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+  const textarea = document.getElementById("editor-textarea");
+  const selStart = textarea ? textarea.selectionStart : 0;
+  const selEnd = textarea ? textarea.selectionEnd : 0;
+  const editorScrollTop = textarea ? textarea.scrollTop : 0;
+  const useDraft = !!(isEditorOpen && textarea);
+
+  const params = { path: docPath, line, checked };
+  if (useDraft) params.content = textarea.value;
+
+  const data = await rpcCall("task.toggle", params);
+  if (!data || !data.ok) {
+    input.checked = !checked;
+    showToast("❌ 勾选写回失败: " + ((data && data.error) || "未知错误"));
+    return;
+  }
+
+  currentDocData.rawContent = data.content || "";
+  currentDocData.html = data.html || currentDocData.html;
+  currentDocData.toc = data.toc || currentDocData.toc;
+  currentDocData.wordCount = data.wordCount || 0;
+  if (data.encoding) currentDocData.encoding = data.encoding;
+  if (data.eol) currentDocData.eol = data.eol;
+
+  isEditorDirty = false;
+  if (textarea && (useDraft || !textarea.value)) {
+    textarea.value = currentDocData.rawContent;
+    try {
+      textarea.setSelectionRange(Math.min(selStart, textarea.value.length), Math.min(selEnd, textarea.value.length));
+      textarea.scrollTop = editorScrollTop;
+    } catch (e) {}
+  }
+
+  if (typeof openTabs !== "undefined" && activeTabId) {
+    const tab = openTabs.find(t => t.id === activeTabId);
+    if (tab) {
+      tab.dirty = false;
+      tab.draftContent = "";
+      tab.rawContent = currentDocData.rawContent;
+    }
+  }
+  if (typeof draftTimer !== "undefined" && draftTimer) {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+  }
+  const draftKey = typeof draftKeyForCurrent === "function" ? draftKeyForCurrent() : "";
+  if (draftKey && typeof dismissedDrafts !== "undefined") {
+    dismissedDrafts.add(draftKey);
+    if (typeof draftPrompted !== "undefined") draftPrompted.delete(draftKey);
+    rpcCall("draft.clear", { key: draftKey }).catch(() => {});
+  }
+
+  renderDocumentHTML(currentDocData.html, currentDocData.toc);
+  if (scrollContainer) scrollContainer.scrollTop = prevScrollTop;
+  if (typeof renderTabBar === "function") renderTabBar();
+  if (typeof updateEditorStatus === "function") updateEditorStatus();
+  const metaEl = document.getElementById("doc-meta");
+  if (metaEl) {
+    const words = currentDocData.wordCount || 0;
+    metaEl.textContent = `${words.toLocaleString()} 字 · 约 ${Math.max(1, Math.round(words / 350))} 分钟`;
+  }
+  showToast(checked ? "✓ 已勾选并保存" : "✓ 已取消勾选并保存");
+}
+
+async function toggleTaskCheckboxInDraft(line, checked, input) {
+  const textarea = document.getElementById("editor-textarea");
+  const base = (textarea && textarea.value) ? textarea.value : (currentDocData.rawContent || "");
+  const res = toggleTaskLineInText(base, line, checked);
+  if (!res.changed) {
+    input.checked = !checked;
+    showToast("⚠️ 未能在源码对应行找到任务标记");
+    return;
+  }
+  const data = await rpcCall("doc.preview", { content: res.text, filename: currentDocData.filename || "" });
+  currentDocData.rawContent = res.text;
+  currentDocData.html = data.html || currentDocData.html;
+  currentDocData.toc = data.toc || currentDocData.toc;
+  if (textarea) textarea.value = res.text;
+  isEditorDirty = true;
+  if (typeof markActiveTabDirty === "function") markActiveTabDirty(true, res.text);
+  const scrollContainer = document.getElementById("content-area");
+  const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+  renderDocumentHTML(currentDocData.html, currentDocData.toc);
+  if (scrollContainer) scrollContainer.scrollTop = prevScrollTop;
+  if (typeof updateEditorStatus === "function") updateEditorStatus();
+  showToast("✓ 已切换勾选（草稿未写盘，按 Ctrl+S 保存）");
+}
+
+// --- Rich HTML Copy (WeChat Official Account / Email clients) ---
+const RICH_COPY_TAGS = new Set([
+  "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote",
+  "pre", "code", "span", "strong", "b", "em", "i", "del", "s", "strike", "u",
+  "a", "img", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "br", "hr",
+  "div", "sup", "sub", "mark", "figure", "figcaption", "dl", "dt", "dd"
+]);
+const RICH_COPY_SKIP_CLASSES = [
+  "code-actions", "code-lang-badge", "code-line-gutter", "code-btn",
+  "table-copy-btn", "print-doc-header", "katex-html"
+];
+const RICH_COMPUTED_PROPS = [
+  "font-family", "font-size", "font-weight", "font-style", "line-height", "color",
+  "text-align", "text-decoration-line", "background-color", "border-radius", "list-style-type"
+];
+for (const side of ["top", "right", "bottom", "left"]) {
+  RICH_COMPUTED_PROPS.push(`margin-${side}`, `padding-${side}`, `border-${side}-width`, `border-${side}-style`, `border-${side}-color`);
+}
+
+function dashToCamelProp(name) {
+  return name.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+function readComputedMap(el) {
+  const raw = getComputedStyle(el);
+  const map = {};
+  for (const p of RICH_COMPUTED_PROPS) {
+    map[dashToCamelProp(p)] = raw.getPropertyValue(p);
+  }
+  return map;
+}
+
+function serializeRichNode(node, outDoc) {
+  if (node.nodeType === 3) return outDoc.createTextNode(node.nodeValue || "");
+  if (node.nodeType !== 1) return null;
+  const tag = (node.tagName || "").toLowerCase();
+  if (tag === "button" || tag === "script" || tag === "style" || tag === "noscript") return null;
+  if (RICH_COPY_SKIP_CLASSES.some(cls => node.classList && node.classList.contains(cls))) return null;
+
+  // Form checkboxes don't survive WeChat/email editors; render status glyph instead.
+  if (tag === "input" && node.getAttribute("type") === "checkbox") {
+    const span = outDoc.createElement("span");
+    span.textContent = node.checked ? "☑ " : "☐ ";
+    return span;
+  }
+  // KaTeX visual HTML is positioned for browser layout; use TeX source or plain math text.
+  if (node.classList && node.classList.contains("katex")) {
+    const ann = node.querySelector('annotation[encoding="application/x-tex"]');
+    const code = outDoc.createElement("code");
+    code.textContent = (ann && ann.textContent) || node.textContent || "";
+    code.setAttribute("style", "font-family: Consolas, monospace");
+    return code;
+  }
+
+  if (!RICH_COPY_TAGS.has(tag)) {
+    const frag = outDoc.createDocumentFragment();
+    node.childNodes.forEach(ch => {
+      const r = serializeRichNode(ch, outDoc);
+      if (r) frag.appendChild(r);
+    });
+    return frag;
+  }
+
+  const out = outDoc.createElement(tag);
+  if (tag === "a") {
+    const href = node.getAttribute("href") || "";
+    if (href) out.setAttribute("href", href);
+  } else if (tag === "img") {
+    out.setAttribute("src", node.getAttribute("src") || "");
+    out.setAttribute("alt", node.getAttribute("alt") || "");
+  } else if (tag === "td" || tag === "th") {
+    for (const a of ["colspan", "rowspan"]) {
+      if (node.getAttribute(a)) out.setAttribute(a, node.getAttribute(a));
+    }
+  } else if (tag === "ol" && node.getAttribute("start")) {
+    out.setAttribute("start", node.getAttribute("start"));
+  }
+
+  let styleStr = (typeof buildInlineStyleString === "function") ? buildInlineStyleString(readComputedMap(node), tag) : "";
+  if (tag === "img") styleStr += (styleStr ? "; " : "") + "max-width: 100%; height: auto";
+  if (tag === "pre") styleStr += (styleStr ? "; " : "") + "word-wrap: break-word; overflow-wrap: break-word";
+  if (styleStr) out.setAttribute("style", styleStr);
+
+  node.childNodes.forEach(ch => {
+    const r = serializeRichNode(ch, outDoc);
+    if (r) out.appendChild(r);
+  });
+  return out;
+}
+
+function fallbackCopyRichDOM(container) {
+  const doc = document;
+  const sel = window.getSelection();
+  const prevRanges = [];
+  if (sel) {
+    for (let i = 0; i < sel.rangeCount; i++) prevRanges.push(sel.getRangeAt(i).cloneRange());
+  }
+  const range = doc.createRange();
+  range.selectNodeContents(container);
+  if (sel) {
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  let ok = false;
+  try { ok = doc.execCommand("copy"); } catch (e) { ok = false; }
+  if (sel) {
+    sel.removeAllRanges();
+    prevRanges.forEach(r => sel.addRange(r));
+  }
+  return ok;
+}
+
+async function copyRichHTML() {
+  closeAllDropdowns();
+  const contentEl = document.getElementById("content");
+  if (!contentEl || !currentDocData || !currentDocData.hasFile) {
+    showToast("⚠️ 没有可复制的富文本内容");
+    return false;
+  }
+  try {
+    const wrapper = document.createElement("div");
+    wrapper.className = "markdown-body rich-copy-export";
+    const baseCs = readComputedMap(contentEl);
+    const baseStyle = buildInlineStyleString({
+      fontFamily: baseCs.fontFamily,
+      fontSize: baseCs.fontSize,
+      lineHeight: baseCs.lineHeight,
+      color: baseCs.color
+    }, "div");
+    wrapper.setAttribute("style", baseStyle);
+    contentEl.childNodes.forEach(ch => {
+      const r = serializeRichNode(ch, document);
+      if (r) wrapper.appendChild(r);
+    });
+
+    // Snapshot clean markup before applying offscreen-only positioning.
+    const htmlPayload = wrapper.outerHTML;
+    // Temporarily mount offscreen so innerText excludes skipped buttons cleanly.
+    wrapper.style.position = "fixed";
+    wrapper.style.left = "-100000px";
+    wrapper.style.top = "0";
+    wrapper.style.width = "720px";
+    document.body.appendChild(wrapper);
+    const plainText = wrapper.innerText || wrapper.textContent || "";
+
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([htmlPayload], { type: "text/html" }),
+          "text/plain": new Blob([plainText], { type: "text/plain" })
+        })]);
+        wrapper.remove();
+        showToast("✓ 已复制富文本，可直接粘贴到公众号 / 邮件");
+        return true;
+      } catch (e) {}
+    }
+    const ok = fallbackCopyRichDOM(wrapper);
+    wrapper.remove();
+    if (ok) {
+      showToast("✓ 已复制富文本，可直接粘贴到公众号 / 邮件");
+      return true;
+    }
+    showToast("❌ 复制富文本失败，请改用「复制纯文本」");
+    return false;
+  } catch (err) {
+    showToast("❌ 复制富文本失败: " + (err && err.message ? err.message : err));
+    return false;
+  }
+}

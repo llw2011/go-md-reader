@@ -447,7 +447,16 @@
       { label: "关闭其他标签", icon: "◫", disabled: !hasOthers, onSelect: () => closeOtherTabs(tabId) },
       { label: "关闭右侧标签", icon: "⇥", disabled: !hasRight, onSelect: () => closeTabsToRight(tabId) },
       { label: "关闭全部标签", icon: "🗑️", danger: true, onSelect: () => closeAllTabs() },
+      ...(tab && tab.missing ? [{ label: "重新选择文件定位", icon: "📂", onSelect: () => relocateMissingTab(tabId) }] : []),
       { type: "sep" },
+      {
+        label: (typeof uiPrefsCache !== "undefined" && uiPrefsCache.tabTitleMode === "heading") ? "标签改用文件名显示" : "标签改用首个 H1 标题显示",
+        icon: "🏷️",
+        onSelect: () => {
+          const next = (typeof uiPrefsCache !== "undefined" && uiPrefsCache.tabTitleMode === "heading") ? "filename" : "heading";
+          setTabTitleMode(next, true);
+        }
+      },
       {
         label: "复制文件路径",
         icon: "📋",

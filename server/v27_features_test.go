@@ -123,3 +123,21 @@ func TestPrefsNewEditorAndWorkspaceFields(t *testing.T) {
 	}
 
 }
+
+func TestTabTitleModePrefsNormalizeAndPersist(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ui_prefs.json")
+	st := newUIPrefsStore(path)
+	if st.get().TabTitleMode != "filename" {
+		t.Fatalf("expected default filename mode, got %q", st.get().TabTitleMode)
+	}
+	heading := "heading"
+	st.applyPatch(prefsPatch{TabTitleMode: &heading})
+	if got := newUIPrefsStore(path).get().TabTitleMode; got != "heading" {
+		t.Fatalf("expected persisted heading mode, got %q", got)
+	}
+	bogus := "bogus"
+	st.applyPatch(prefsPatch{TabTitleMode: &bogus})
+	if st.get().TabTitleMode != "filename" {
+		t.Fatalf("expected invalid mode normalized to filename, got %q", st.get().TabTitleMode)
+	}
+}

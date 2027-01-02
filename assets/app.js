@@ -531,6 +531,25 @@ function initShortcuts() {
     } else if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) {
       e.preventDefault();
       loadFile(true);
+    } else if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key === " " || e.code === "Space" || e.key === "PageDown" || e.key === "PageUp")) {
+      const overlayOpen = !!(document.querySelector(".modal-backdrop.show, .dropdown-menu.show") ||
+        (typeof isContextMenuOpen === "function" && isContextMenuOpen()));
+      const sc = document.getElementById("content-area");
+      const delta = (typeof computePageTurnDelta === "function") ? computePageTurnDelta({
+        key: e.key,
+        code: e.code,
+        shiftKey: e.shiftKey,
+        activeTag: activeEl ? activeEl.tagName : "",
+        isContentEditable: !!(activeEl && activeEl.isContentEditable),
+        overlayOpen,
+        editorOnly: document.body.classList.contains("editor-only"),
+        clientHeight: sc ? sc.clientHeight : 600
+      }) : 0;
+      if (delta && sc) {
+        e.preventDefault();
+        const maxTop = Math.max(0, sc.scrollHeight - sc.clientHeight);
+        sc.scrollTop = Math.max(0, Math.min(maxTop, sc.scrollTop + delta));
+      }
     } else if (e.key === "Escape") {
       const ctxOpen = typeof isContextMenuOpen === "function" && isContextMenuOpen();
       const hasOpenOverlay = ctxOpen || !!document.querySelector(".modal-backdrop.show, .search-container.active, .dropdown-menu.show");

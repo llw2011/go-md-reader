@@ -279,13 +279,18 @@ function markActiveTabDirty(dirty, content) {
   const tab = openTabs.find(t => t.id === activeTabId);
   if (!tab) return;
   const changed = tab.dirty !== !!dirty;
+  const prevTitleLabel = typeof tabDisplayName === "function" ? tabDisplayName(tab) : "";
   tab.dirty = !!dirty;
   if (typeof content === "string") {
     tab.draftContent = dirty ? content : "";
     if (!dirty) tab.rawContent = content;
   }
-  if (changed && typeof renderTabBar === "function") {
-    renderTabBar();
+  const nextTitleLabel = typeof tabDisplayName === "function" ? tabDisplayName(tab) : "";
+  if (changed || prevTitleLabel !== nextTitleLabel) {
+    if (typeof renderTabBar === "function") renderTabBar();
+    if (prevTitleLabel !== nextTitleLabel && typeof refreshActiveDocTitle === "function") {
+      refreshActiveDocTitle();
+    }
   }
 }
 
@@ -1726,7 +1731,10 @@ function toggleDropdown(menuId, e) {
   if (e && e.stopPropagation) e.stopPropagation();
   const target = document.getElementById(menuId);
   if (!target) return;
-  const trigger = (e && (e.currentTarget || (e.target && e.target.closest("button")))) ||
+  // In document-level delegation e.currentTarget is document (no setAttribute), so resolve via target first.
+  const targetTrigger = e && e.target && typeof e.target.closest === "function" ? e.target.closest("button") : null;
+  const currentTrigger = e && e.currentTarget && typeof e.currentTarget.setAttribute === "function" ? e.currentTarget : null;
+  const trigger = targetTrigger || currentTrigger ||
     (target.closest(".dropdown") && target.closest(".dropdown").querySelector('[aria-haspopup]'));
   const isShown = target.classList.contains("show");
   closeAllDropdowns();

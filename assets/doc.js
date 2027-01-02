@@ -20,23 +20,28 @@ function syncTabFromLoadedDoc(data) {
   const name = data.filename || "未命名草稿.md";
   let tab = null;
   if (!data.isMemory && data.filepath) {
-    tab = openTabs.find(t => !t.isMemory && t.path === data.filepath);
+    tab = openTabs.find(t => !t.isMemory && sameLaunchPath(t.path, data.filepath));
     if (!tab) {
+      let id = "path:" + data.filepath;
+      if (openTabs.some(x => x.id === id)) id = "path:" + data.filepath + "#" + (++tabSeq);
       tab = {
-        id: "path:" + data.filepath,
+        id,
         path: data.filepath,
         name,
         isMemory: false,
         dirty: false,
         draftContent: "",
         rawContent: data.rawContent || "",
-        scrollTop: 0
+        scrollTop: 0,
+        missing: false
       };
       openTabs.push(tab);
     } else {
       tab.name = name;
+      tab.path = data.filepath;
       if (!tab.dirty) tab.rawContent = data.rawContent || "";
     }
+    tab.missing = false;
   } else {
     tab = openTabs.find(t => t.id === activeTabId && t.isMemory && t.name === name);
     if (!tab) {
@@ -69,6 +74,43 @@ function markTabEntering(tabId) {
   el.addEventListener("animationend", () => el.classList.remove("tab-enter"), { once: true });
 }
 
+function getTabTitleMode() {
+  return (typeof uiPrefsCache !== "undefined" && uiPrefsCache && uiPrefsCache.tabTitleMode === "heading") ? "heading" : "filename";
+}
+
+function tabSourceForTitle(t) {
+  if (!t) return "";
+  return (t.dirty && typeof t.draftContent === "string") ? t.draftContent : (t.rawContent || "");
+}
+
+function tabDisplayName(t) {
+  if (!t) return "";
+  if (typeof computeTabDisplayTitle === "function") {
+    return computeTabDisplayTitle(t.name, tabSourceForTitle(t), getTabTitleMode());
+  }
+  return t.name || "";
+}
+
+// refreshActiveDocTitle re-renders titlebar + window title from the active tab's current source.
+function refreshActiveDocTitle() {
+  if (!currentDocData || !currentDocData.hasFile) return;
+  const activeTab = openTabs.find(t => t.id === activeTabId);
+  const source = activeTab ? tabSourceForTitle(activeTab) : (currentDocData.rawContent || "");
+  const titleBase = (typeof computeTabDisplayTitle === "function")
+    ? computeTabDisplayTitle(currentDocData.filename, source, getTabTitleMode())
+    : currentDocData.filename;
+  let displayTitle = titleBase;
+  if (currentDocData.isConverted && currentDocData.formatNote && titleBase === currentDocData.filename) {
+    displayTitle = `[${currentDocData.formatNote}] ${titleBase}`;
+  }
+  const tbDoc = document.getElementById("titlebar-doc-name");
+  if (tbDoc) {
+    tbDoc.textContent = displayTitle;
+    tbDoc.title = (titleBase !== currentDocData.filename ? `${currentDocData.filename}\n` : "") + (currentDocData.filepath || "");
+  }
+  document.title = `${titleBase} - Go Markdown Reader`;
+}
+
 function renderTabBar() {
   const bar = document.getElementById("tab-bar");
   if (!bar) return;
@@ -84,14 +126,19 @@ function renderTabBar() {
     const ext = extMatch ? extMatch[0].toLowerCase() : "";
     const activeCls = t.id === activeTabId ? " active" : "";
     const pinnedCls = t.pinned ? " pinned" : "";
+    const missingCls = t.missing ? " missing" : "";
     const dirtyHtml = t.dirty ? `<span class="tab-dirty-dot" title="有未保存修改"></span>` : "";
     const pinHtml = t.pinned ? `<span class="tab-pin-icon" title="已固定标签（右键取消固定）">📌</span>` : "";
+    const missingHtml = t.missing ? `<span class="tab-missing-badge" title="文件已移动或删除，点击可重试或重新定位">!</span>` : "";
     const closeHtml = t.pinned ? "" : `<button type="button" class="tab-close-btn" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签" title="关闭标签 (Ctrl+W)">&times;</button>`;
+    const label = tabDisplayName(t);
+    const hoverName = label !== t.name ? `${t.name}\n${t.path || t.name}` : (t.path || t.name);
+    const tabTitle = `${hoverName}${t.missing ? "（文件已移动或删除，点击重试）" : ""}${t.pinned ? "（已固定）" : ""}`;
     return `
-      <div class="tab-item${activeCls}${pinnedCls}" draggable="true" role="tab" aria-selected="${t.id === activeTabId}" data-tab-id="${escapeHtml(t.id)}" title="${escapeHtml(t.path || t.name)}${t.pinned ? "（已固定）" : ""}">
+      <div class="tab-item${activeCls}${pinnedCls}${missingCls}" draggable="true" role="tab" aria-selected="${t.id === activeTabId}" data-tab-id="${escapeHtml(t.id)}" title="${escapeHtml(tabTitle)}">
         <span class="tab-item-icon">${getFileIcon(ext)}</span>
-        <span class="tab-item-title">${escapeHtml(t.name)}</span>
-        ${pinHtml}${dirtyHtml}
+        <span class="tab-item-title">${escapeHtml(label)}</span>
+        ${missingHtml}${pinHtml}${dirtyHtml}
         ${closeHtml}
       </div>
     `;
@@ -160,22 +207,120 @@ async function newBlankTab() {
 }
 
 async function switchTab(tabId) {
-  if (!tabId || tabId === activeTabId) return;
-  stashActiveTabState();
+  if (!tabId) return;
   const target = openTabs.find(t => t.id === tabId);
   if (!target) return;
+  // Missing tabs stay clickable so users can retry after restoring/moving the file back.
+  if (tabId === activeTabId && !target.missing) return;
+  stashActiveTabState();
   activeTabId = target.id;
-  isEditorDirty = !!target.dirty;
-  if (!target.isMemory && target.path) {
-    await rpcCall("doc.open", { mode: "path", path: target.path });
+  isEditorDirty = !!target.dirty && !target.missing;
+  renderTabBar();
+  try {
+    if (!target.isMemory && target.path) {
+      await rpcCall("doc.open", { mode: "path", path: target.path });
+    } else {
+      await rpcCall("doc.open", {
+        mode: "content",
+        name: target.name,
+        content: (target.dirty && target.draftContent) ? target.draftContent : (target.rawContent || "")
+      });
+    }
+    target.missing = false;
     await loadFile(false);
-  } else {
-    await rpcCall("doc.open", {
-      mode: "content",
-      name: target.name,
-      content: (target.dirty && target.draftContent) ? target.draftContent : (target.rawContent || "")
-    });
+    renderTabBar();
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    target.missing = true;
+    renderMissingTabCard(target, err);
+    renderTabBar();
+    if (typeof showToast === "function") {
+      showToast("⚠️ 打不开「" + target.name + "」：文件可能已移动或删除");
+    }
+  }
+}
+
+function renderMissingTabCard(tab, err) {
+  const contentEl = document.getElementById("content");
+  const tocList = document.getElementById("toc-list");
+  const metaEl = document.getElementById("doc-meta");
+  const tocCountEl = document.getElementById("toc-count");
+  const tbDoc = document.getElementById("titlebar-doc-name");
+  const editorEl = document.getElementById("editor-textarea");
+
+  lastRenderedHTML = "";
+  if (editorEl) editorEl.value = "";
+  isEditorDirty = false;
+  if (typeof updateEditorStatus === "function") updateEditorStatus();
+  if (metaEl) metaEl.textContent = "无法打开";
+  if (tbDoc) {
+    tbDoc.textContent = tab.name;
+    tbDoc.title = tab.path || "";
+  }
+  document.title = `${tab.name} - Go Markdown Reader`;
+  if (tocList) tocList.innerHTML = `<li style="padding:15px; color:var(--text-muted); font-size:12px; text-align:center;">暂无目录</li>`;
+  if (tocCountEl) tocCountEl.textContent = "0";
+  if (!contentEl) return;
+
+  contentEl.innerHTML = `
+    <div class="empty-state">
+      <div class="empty-icon">🔍</div>
+      <div class="empty-title">找不到这个文件</div>
+      <div class="empty-desc">它可能已被移动、改名或删除。可以重新选择新位置的文件，或关闭这个标签。</div>
+      <code class="load-error-path">${escapeHtml(tab.path || "")}</code>
+      <div class="empty-actions" id="missing-tab-actions"></div>
+    </div>
+  `;
+
+  const actionsEl = document.getElementById("missing-tab-actions");
+  if (actionsEl) {
+    const locateBtn = document.createElement("button");
+    locateBtn.type = "button";
+    locateBtn.className = "btn btn-primary btn-lg";
+    locateBtn.textContent = "📂 重新选择文件定位";
+    locateBtn.addEventListener("click", () => relocateMissingTab(tab.id));
+    actionsEl.appendChild(locateBtn);
+
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "btn btn-lg";
+    retryBtn.textContent = "🔄 重试原路径";
+    retryBtn.addEventListener("click", () => switchTab(tab.id));
+    actionsEl.appendChild(retryBtn);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn btn-lg";
+    closeBtn.textContent = "✕ 关闭此标签";
+    closeBtn.addEventListener("click", () => closeTab(tab.id));
+    actionsEl.appendChild(closeBtn);
+  }
+}
+
+async function relocateMissingTab(tabId) {
+  const tab = openTabs.find(t => t.id === tabId);
+  if (!tab) return;
+  try {
+    const res = await rpcCall("doc.open", { mode: "dialog" });
+    if (!res || !res.opened) {
+      if (res && res.error && typeof showToast === "function") showToast("❌ 打开文件失败: " + res.error);
+      return;
+    }
+    if (res.path) {
+      tab.path = res.path;
+      tab.isMemory = false;
+      tab.missing = false;
+      const dup = openTabs.find(t => t.id !== tab.id && !t.isMemory && sameLaunchPath(t.path, res.path));
+      if (dup) {
+        const di = openTabs.findIndex(t => t.id === dup.id);
+        if (di >= 0) openTabs.splice(di, 1);
+      }
+    }
+    activeTabId = tab.id;
     await loadFile(false);
+    if (typeof showToast === "function") showToast("✓ 已重新定位并打开文件");
+  } catch (err) {
+    if (typeof showToast === "function") showToast("❌ 重新定位失败: " + ((err && err.message) || err));
   }
 }
 
@@ -190,14 +335,20 @@ async function closeTab(tabId) {
     if (tab.id !== activeTabId) {
       await switchTab(tab.id);
     }
+    const buttons = tab.missing
+      ? [
+          { id: "discard", label: "关闭（不保存）" },
+          { id: "cancel", label: "取消" }
+        ]
+      : [
+          { id: "save", label: "💾 保存并关闭", variant: "primary" },
+          { id: "discard", label: "不保存" },
+          { id: "cancel", label: "取消" }
+        ];
     const choice = await showConfirmDialog({
       title: "有未保存的修改",
       message: "关闭「" + tab.name + "」前要保存当前修改吗？",
-      buttons: [
-        { id: "save", label: "💾 保存并关闭", variant: "primary" },
-        { id: "discard", label: "不保存" },
-        { id: "cancel", label: "取消" }
-      ]
+      buttons
     });
     if (choice === "save") {
       if (!(await saveCurrentContent())) return;
@@ -207,12 +358,14 @@ async function closeTab(tabId) {
       return;
     }
   }
+  const curIdx = openTabs.findIndex(t => t.id === tabId);
+  if (curIdx === -1) return;
   if (typeof window !== "undefined" && window.__gmrMotion) {
     const bar = document.getElementById("tab-bar");
     const tabEl = bar ? Array.from(bar.querySelectorAll(".tab-item")).find(el => el.getAttribute("data-tab-id") === tabId) : null;
     window.__gmrMotion.dissolveElement(tabEl);
   }
-  openTabs.splice(idx, 1);
+  openTabs.splice(curIdx, 1);
   if (openTabs.length === 0) {
     activeTabId = "";
     isEditorDirty = false;
@@ -222,7 +375,7 @@ async function closeTab(tabId) {
     return;
   }
   if (tab.id === activeTabId) {
-    const next = openTabs[Math.min(idx, openTabs.length - 1)];
+    const next = openTabs[Math.min(curIdx, openTabs.length - 1)];
     activeTabId = "";
     await switchTab(next.id);
   } else {
@@ -346,15 +499,20 @@ async function loadFile(preserveScroll = false, preloadedData = null) {
 
     syncTabFromLoadedDoc(data);
 
-    let displayTitle = data.filename;
-    if (data.isConverted && data.formatNote) {
+    const activeTabForTitle = openTabs.find(t => t.id === activeTabId);
+    const sourceForTitle = activeTabForTitle ? tabSourceForTitle(activeTabForTitle) : (data.rawContent || "");
+    const titleBase = (typeof computeTabDisplayTitle === "function")
+      ? computeTabDisplayTitle(data.filename, sourceForTitle, getTabTitleMode())
+      : data.filename;
+    let displayTitle = titleBase;
+    if (data.isConverted && data.formatNote && titleBase === data.filename) {
       displayTitle = `[${data.formatNote}] ${data.filename}`;
     }
-    document.title = `${data.filename} - Go Markdown Reader`;
+    document.title = `${titleBase} - Go Markdown Reader`;
     const tbDoc = document.getElementById("titlebar-doc-name");
     if (tbDoc) {
       tbDoc.textContent = displayTitle;
-      tbDoc.title = data.filepath || "";
+      tbDoc.title = (titleBase !== data.filename ? `${data.filename}\n` : "") + (data.filepath || "");
     }
 
     const words = data.wordCount || 0;
@@ -575,6 +733,7 @@ function enhanceRenderedContent() {
   enhanceCodeBlocks();
   enhanceAlertCallouts();
   enhanceTables();
+  if (typeof enhanceTaskCheckboxes === "function") enhanceTaskCheckboxes();
   enhanceImages();
   if (typeof applyCodeLineNumbers === "function") applyCodeLineNumbers();
 }
@@ -970,6 +1129,32 @@ function sameLaunchPath(a, b) {
   return norm(a) === norm(b);
 }
 
+// markMissingSessionTabs flags disk tabs whose files have moved or been deleted.
+// Batches doc.exists calls (max 20 paths per call) once after session restore; never polls.
+function markMissingSessionTabs() {
+  const paths = Array.from(new Set(openTabs.filter(t => !t.isMemory && t.path).map(t => t.path)));
+  if (paths.length === 0 || typeof rpcCall !== "function") return Promise.resolve();
+  const chunks = [];
+  for (let i = 0; i < paths.length; i += 20) chunks.push(paths.slice(i, i + 20));
+  return Promise.all(chunks.map(p => rpcCall("doc.exists", { paths: p }).catch(() => null)))
+    .then(results => {
+      const existsMap = {};
+      results.forEach(r => {
+        if (r && r.exists) Object.assign(existsMap, r.exists);
+      });
+      let changed = false;
+      openTabs.forEach(t => {
+        if (t.isMemory || !t.path) return;
+        const ex = existsMap[t.path];
+        if (typeof ex === "boolean" && !!t.missing !== !ex) {
+          t.missing = !ex;
+          changed = true;
+        }
+      });
+      if (changed) renderTabBar();
+    });
+}
+
 async function restoreSession(preloadedSession, preloadedDoc) {
   let res;
   if (preloadedSession !== undefined) {
@@ -999,6 +1184,13 @@ async function restoreSession(preloadedSession, preloadedDoc) {
     const isMemory = !!t.isMemory;
     const path = t.path || "";
     if (!isMemory && !path) continue;
+    if (!isMemory) {
+      const dup = tabs.find(x => !x.isMemory && sameLaunchPath(x.path, path));
+      if (dup) {
+        dup.pinned = dup.pinned || !!t.pinned;
+        continue;
+      }
+    }
     const tab = {
       id,
       path,
@@ -1009,7 +1201,8 @@ async function restoreSession(preloadedSession, preloadedDoc) {
       pinned: !!t.pinned,
       draftContent: "",
       rawContent: "",
-      scrollTop: 0
+      scrollTop: 0,
+      missing: false
     };
     if (isMemory) {
       const m = id.match(/^mem:(\d+)$/);
@@ -1025,7 +1218,7 @@ async function restoreSession(preloadedSession, preloadedDoc) {
   const backendPath = currentData && currentData.hasFile && !currentData.isMemory ? currentData.filepath : "";
   let active = null;
   if (backendPath) {
-    active = tabs.find(t => !t.isMemory && t.path === backendPath);
+    active = tabs.find(t => !t.isMemory && sameLaunchPath(t.path, backendPath));
     if (!active) {
       active = {
         id: "path:" + backendPath,
@@ -1063,12 +1256,15 @@ async function restoreSession(preloadedSession, preloadedDoc) {
     try {
       await rpcCall("doc.open", { mode: "path", path: active.path });
     } catch (e) {
-      openTabs = [];
-      activeTabId = "";
+      active.missing = true;
+      activeTabId = active.id;
+      renderMissingTabCard(active, e);
       renderTabBar();
-      return false;
+      await markMissingSessionTabs();
+      return true;
     }
     await loadFile(false);
+    await markMissingSessionTabs();
     return true;
   }
 

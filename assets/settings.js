@@ -442,6 +442,10 @@ function updateAppearanceControlsUI() {
   document.querySelectorAll(".appearance-seg-btn[data-width-id]").forEach(btn => {
     btn.classList.toggle("active", btn.getAttribute("data-width-id") === activeWidth);
   });
+  const activeTabTitle = uiPrefsCache.tabTitleMode === "heading" ? "heading" : "filename";
+  document.querySelectorAll(".appearance-seg-btn[data-tabtitle-id]").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-tabtitle-id") === activeTabTitle);
+  });
 }
 
 async function initReadingPrefs(preloaded) {
@@ -467,6 +471,7 @@ async function initReadingPrefs(preloaded) {
   setTheme(uiPrefsCache.theme || "light", false);
   setFontFamily(uiPrefsCache.fontFamily || "sans", false);
   setContentWidth(uiPrefsCache.contentWidth || "standard", false);
+  setTabTitleMode(uiPrefsCache.tabTitleMode || "filename", false);
 
   const savedFont = uiPrefsCache.fontSize || 16;
   if (savedFont >= 12 && savedFont <= 26) {
@@ -581,6 +586,7 @@ function buildCommandPaletteItems() {
     { id: "themeNext", title: "🎨 切换下一套皮肤", keywords: "theme skin pifu zhuti", hint: "外观", run: () => cycleTheme() },
     { id: "widthWide", title: "↔️ 宽屏 / 标准宽度切换", keywords: "wide kuangping", hint: "外观", run: () => setContentWidth(uiPrefsCache.contentWidth === "wide" ? "standard" : "wide", true) },
     { id: "fontSerif", title: "🔤 切换正文字体（黑体 / 衬线）", keywords: "font serif ziti", hint: "外观", run: () => setFontFamily(uiPrefsCache.fontFamily === "serif" ? "sans" : "serif", true) },
+    { id: "tabTitleMode", title: "🏷️ 切换标签标题显示（文件名 / 首个 H1 标题）", keywords: "tab title heading h1 biaoti biaoqian", hint: "外观", run: () => setTabTitleMode(uiPrefsCache.tabTitleMode === "heading" ? "filename" : "heading", true) },
     { id: "addons", title: "🧩 扩展功能（KaTeX / Mermaid）", keywords: "addon katex mermaid kuozhan", hint: "设置", run: () => showAddonsModal() },
     { id: "assoc", title: "⚙️ 默认打开方式与记事本", keywords: "assoc notepad guanlian", hint: "设置", run: () => showAssocModal() },
     { id: "ota", title: "☁️ 检查更新", keywords: "update ota gengxin", hint: "设置", run: () => showOTAModal() },
@@ -713,6 +719,17 @@ function applyWideMode(isWide, isAuto = false) {
   const widthPreset = isWide ? "wide" : (uiPrefsCache.contentWidth === "narrow" ? "narrow" : "standard");
   document.documentElement.setAttribute("data-width", widthPreset);
   document.body.classList.toggle("wide-mode", isWide);
+}
+
+function setTabTitleMode(mode, save = true) {
+  const val = mode === "heading" ? "heading" : "filename";
+  uiPrefsCache.tabTitleMode = val;
+  if (save) {
+    persistUIPrefs({ tabTitleMode: val });
+  }
+  updateAppearanceControlsUI();
+  if (typeof renderTabBar === "function") renderTabBar();
+  if (typeof refreshActiveDocTitle === "function") refreshActiveDocTitle();
 }
 
 function setFontFamily(fontId, save = true) {

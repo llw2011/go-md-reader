@@ -327,13 +327,15 @@ type WorkspaceTreeResponse struct {
 
 // HistoryListRequest identifies a document whose snapshots should be listed.
 type HistoryListRequest struct {
-	Path string `json:"path,omitempty"`
+	Path          string `json:"path,omitempty"`
+	IncludeHidden bool   `json:"includeHidden,omitempty"`
 }
 
 // HistoryListResponse returns newest-first snapshot metadata.
 type HistoryListResponse struct {
-	OK    bool              `json:"ok"`
-	Items []historyMetaItem `json:"items"`
+	OK          bool              `json:"ok"`
+	Items       []historyMetaItem `json:"items"`
+	HiddenCount int               `json:"hiddenCount"`
 }
 
 // HistoryGetRequest identifies one snapshot to read.

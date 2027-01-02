@@ -91,7 +91,7 @@
         <span class="titlebar-brand">Go Markdown Reader</span>
         <span class="titlebar-sep" aria-hidden="true"></span>
         <span class="titlebar-doc" id="titlebar-doc-name">就绪</span>
-        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.6</span>
+        <span class="titlebar-ver-pill" id="titlebar-ver-pill">v2.7.7</span>
       </div>
 
       <div class="titlebar-spacer" aria-hidden="true"></div>
@@ -211,6 +211,13 @@
                 </div>
               </div>
               <div class="theme-pop-row">
+                <span class="theme-pop-label">标签标题</span>
+                <div class="appearance-seg">
+                  <button type="button" class="appearance-seg-btn" data-tabtitle-id="filename" data-onclick="[[&quot;setTabTitleMode&quot;,[&quot;filename&quot;,true]]]">文件名</button>
+                  <button type="button" class="appearance-seg-btn" data-tabtitle-id="heading" data-onclick="[[&quot;setTabTitleMode&quot;,[&quot;heading&quot;,true]]]">首个 H1</button>
+                </div>
+              </div>
+              <div class="theme-pop-row">
                 <span class="theme-pop-label">字号</span>
                 <div class="appearance-seg">
                   <button type="button" class="appearance-seg-btn" data-onclick="[[&quot;adjustFontSize&quot;,[-1]]]" aria-label="缩小字号">A-</button>
@@ -257,6 +264,10 @@
               <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;copyPlainText&quot;,[]]]">
                 <span class="dropdown-item-name">📄 复制纯文本</span>
                 <span class="dropdown-item-path">只复制文字，不带格式符号</span>
+              </li>
+              <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;copyRichHTML&quot;,[]]]">
+                <span class="dropdown-item-name">🎨 复制富文本（公众号 / 邮件）</span>
+                <span class="dropdown-item-path">内联排版样式，粘贴后保留字体颜色表格</span>
               </li>
               <li class="dropdown-item" role="menuitem" tabindex="-1" data-onclick="[[&quot;triggerPrint&quot;,[]]]">
                 <span class="dropdown-item-name">🖨️ 打印 / 存为 PDF (Ctrl+P)</span>
@@ -594,7 +605,7 @@
 
       <div class="ota-meta-row">
         <span>点击下方按钮检查是否有新版本。</span>
-        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.6</code></span>
+        <span class="version-pill">当前版本: <code id="ota-current-ver">v2.7.7</code></span>
       </div>
 
       <div class="ota-form-stack">
@@ -671,6 +682,8 @@
         <div class="shortcut-row"><span>编辑区：缩进 / 反缩进 / 续行</span><span class="shortcut-keys"><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> / <kbd>Enter</kbd></span></div>
         <div class="shortcut-row"><span>选中文字粘贴 URL 自动成链</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>V</kbd></span></div>
         <div class="shortcut-row"><span>自定义右键菜单 / 原生菜单</span><span class="shortcut-keys"><kbd>右键</kbd> / <kbd>Shift</kbd>+<kbd>右键</kbd></span></div>
+        <div class="shortcut-row"><span>阅读区下一屏 / 上一屏</span><span class="shortcut-keys"><kbd>Space</kbd> / <kbd>Shift</kbd>+<kbd>Space</kbd></span></div>
+        <div class="shortcut-row"><span>阅读区下一屏 / 上一屏（翻页键）</span><span class="shortcut-keys"><kbd>PgDn</kbd> / <kbd>PgUp</kbd></span></div>
         <div class="shortcut-row"><span>页内查找文字</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>F</kbd></span></div>
         <div class="shortcut-row"><span>源码查找与替换（编辑时）</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>H</kbd></span></div>
         <div class="shortcut-row"><span>上 / 下一个匹配</span><span class="shortcut-keys"><kbd>Shift</kbd>+<kbd>Enter</kbd> / <kbd>Enter</kbd></span></div>
@@ -689,7 +702,7 @@
 
   <!-- Local File History Modal -->
   <div class="modal-backdrop" id="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-modal-title" data-onclick="[[&quot;closeHistoryModal&quot;,[&quot;@event&quot;]]]">
-    <div class="stats-card stats-card-wide" data-onclick="[[&quot;@stopPropagation&quot;,[]]]">
+    <div class="stats-card stats-card-wide history-modal-card" data-onclick="[[&quot;@stopPropagation&quot;,[]]]">
       <div class="stats-card-header">
         <div class="stats-card-title" id="history-modal-title">🕘 本地历史版本</div>
         <button type="button" class="stats-card-close" data-onclick="[[&quot;closeHistoryModal&quot;,[]]]" aria-label="关闭历史版本">&times;</button>

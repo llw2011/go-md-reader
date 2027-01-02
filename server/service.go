@@ -102,8 +102,36 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 				path = s.currentFilePath
 				s.mu.RUnlock()
 			}
-			return HistoryListResponse{OK: true, Items: s.history.List(path)}, nil
+			all := s.history.List(path)
+			out := make([]historyMetaItem, 0, len(all))
+			hiddenCount := 0
+			for _, it := range all {
+				if it.Hidden {
+					hiddenCount++
+					if !req.IncludeHidden {
+						continue
+					}
+				}
+				out = append(out, it)
+			}
+			return HistoryListResponse{OK: true, Items: out, HiddenCount: hiddenCount}, nil
 		})
+	case "history.updateMeta":
+		return callTyped(rawParams, func(req HistoryUpdateMetaRequest) (HistoryUpdateMetaResponse, error) {
+			path := req.Path
+			if path == "" {
+				s.mu.RLock()
+				path = s.currentFilePath
+				s.mu.RUnlock()
+			}
+			item, err := s.history.UpdateMeta(path, req.ID, req.Note, req.Hidden)
+			if err != nil {
+				return HistoryUpdateMetaResponse{}, err
+			}
+			return HistoryUpdateMetaResponse{OK: true, Item: &item}, nil
+		})
+	case "history.diff":
+		return callTyped(rawParams, s.GetHistoryDiff)
 	case "history.get":
 		return callTyped(rawParams, func(req HistoryGetRequest) (HistoryGetResponse, error) {
 			path := req.Path
@@ -124,6 +152,8 @@ func (s *Server) HandleRPC(ctx context.Context, method string, rawParams json.Ra
 		return callTyped(rawParams, s.OpenDocument)
 	case "doc.save":
 		return callTyped(rawParams, s.SaveDocument)
+	case "task.toggle":
+		return callTyped(rawParams, s.ToggleTaskItem)
 	case "doc.close":
 		return callNoArg(func() (OpenResponse, error) {
 			s.ClearCurrentFile()

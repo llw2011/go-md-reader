@@ -142,6 +142,13 @@
   margin-right: 6px;
   vertical-align: -0.1em;
 }
+.markdown-body input[type="checkbox"].task-interactive {
+  cursor: pointer;
+  accent-color: var(--accent-color, #2563eb);
+}
+.markdown-body li:has(> input[type="checkbox"].task-interactive) {
+  list-style: none;
+}
 
 /* Interactive Tables */
 .table-wrapper {
